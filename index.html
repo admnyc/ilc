@@ -4691,6 +4691,14 @@ function installResizableLessonSplits(doc){
    .lesson-split-divider::after{content:'';position:absolute;left:8px;top:12px;bottom:12px;width:4px;min-height:40px;border-radius:4px;background:var(--site-border,#91b7d1);opacity:.65}
    .lesson-split-divider:hover::after,.lesson-split-divider:focus-visible::after,.lesson-split-divider.is-dragging::after{background:var(--site-accent,#135e68);opacity:1}
    .lesson-resizable-split.is-resizing{user-select:none!important}
+   /* Reserve a second track only when the lesson actually has an answer panel. */
+   html body main.lesson :is(.lesson-resizable-split,.section-question-grid,.practice-answer-layout):not(:has(>details.teacher-answers)){
+    grid-template-columns:minmax(0,1fr)!important;gap:0!important;
+   }
+   html body main.lesson :is(.lesson-resizable-split,.section-question-grid,.practice-answer-layout):not(:has(>details.teacher-answers))>.lesson-split-divider{display:none!important}
+   html body main.lesson :is(.lesson-resizable-split,.section-question-grid,.practice-answer-layout):not(:has(>details.teacher-answers))>.section-question-card{
+    grid-column:1/-1!important;width:100%!important;max-width:none!important;
+   }
    @media(max-width:650px){html body main.lesson .lesson-resizable-split.practice-answer-layout,html body main.lesson .lesson-resizable-split.section-question-grid{grid-template-columns:minmax(0,1fr)!important;gap:12px!important}.lesson-split-divider{display:none!important}html body main.lesson .lesson-resizable-split>details.teacher-answers{grid-column:1!important;grid-row:2!important}}
   `;doc.head.append(style);
  }
@@ -10431,7 +10439,7 @@ window.NexusIllustratedLessons={"Algebra 1|1|1":{"path":"visuals/algebra-1/unit-
     style = doc.createElement('style');
     style.id = 'nexus-single-lesson-column';
     style.textContent = `
-      html body main.lesson :is(.lesson-resizable-split,.section-question-grid,.practice-answer-layout):is(.lesson-resizable-split,.section-question-grid,.practice-answer-layout) {
+      html body main.lesson.lesson :is(.lesson-resizable-split,.section-question-grid,.practice-answer-layout):is(.lesson-resizable-split,.section-question-grid,.practice-answer-layout) {
         grid-template-columns:minmax(0,1fr)!important;
         gap:12px!important;
       }
