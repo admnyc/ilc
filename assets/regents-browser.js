@@ -12,6 +12,9 @@ function loadBank(){
  if(loadingBank)return loadingBank;
  const scripts=[];
  loadingBank=(async()=>{
+  const supplementRequest=fetch(new URL('word-supplement.json',bankBase))
+   .then(response=>response.ok?response.json():null)
+   .catch(()=>null);
   for(let part=1;part<=7;part++){
    const script=document.createElement('script');
    script.src=new URL('bank-'+String(part).padStart(2,'0')+'.js',bankBase).href;
@@ -23,8 +26,14 @@ function loadBank(){
    });
   }
   if(!Array.isArray(window.nexusRegentsBank)||!window.nexusRegentsBank.length)throw new Error('Missing Regents questions');
+  const supplement=await supplementRequest;
   BANK=window.nexusRegentsBank;
   for(const question of BANK){
+   const wordRecord=supplement?.[question.id];
+   if(!question.wordHtml&&typeof wordRecord?.wordHtml==='string'){
+    question.wordHtml=wordRecord.wordHtml;
+    question.wordSource=wordRecord.wordSource;
+   }
    const correction=questionCorrections[question.id];
    if(correction)Object.assign(question,correction);
    byId.set(question.id,question);
