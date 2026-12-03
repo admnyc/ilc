@@ -195,7 +195,11 @@ function updateMaterialPeriodProgress(day,seconds){
  const names=assessment?['Assessment Overview. Read the directions and begin working.','Independent Assessment. Work independently.','Continue Assessment and Review. Check your reasoning.','Final Review and Submission. Five minutes remaining.']:['Lesson Overview','Activity','Application','Lesson Closure'];
  window.k478CurrentAnnouncementPhase=phaseNow&&(!demo||classMode.started)?phaseSession+'|'+phaseNow.index:null;
  if(window.k478CurrentAnnouncementPhase&&phaseNow){
-  const emit=(kind,label)=>{const key='k478-phase-v3|'+phaseSession+'|'+phaseNow.index+'|'+kind;window.k478PhaseEmitted ||= new Set();if(window.k478PhaseEmitted.has(key))return;if(!window.k478PhaseListenerReady)return;if(window.getNexusAutomaticAnnouncements?.()===false)return;window.k478PhaseEmitted.add(key);window.dispatchEvent(new CustomEvent('k478-next-lesson-phase',{detail:{label,key,phaseSession,index:phaseNow.index,kind}}));};
+  const phaseAge=passing
+   ? (demo?value.elapsed-classMode.minutes*60:seconds-passing.start)
+   : value.elapsed-Math.round(phases[phaseNow.index][1]*60);
+  const chimeUntil=Date.now()+5000-phaseAge*1000;
+  const emit=(kind,label)=>{const key='k478-phase-v3|'+phaseSession+'|'+phaseNow.index+'|'+kind;window.k478PhaseEmitted ||= new Set();if(window.k478PhaseEmitted.has(key))return;if(!window.k478PhaseListenerReady)return;if(kind!=='start'&&window.getNexusAutomaticAnnouncements?.()===false)return;window.k478PhaseEmitted.add(key);window.dispatchEvent(new CustomEvent('k478-next-lesson-phase',{detail:{label,key,phaseSession,index:phaseNow.index,kind,chimeUntil}}));};
   emit('start',phaseNow.index===4?'Passing time.':names[phaseNow.index]||phaseNow.label);
   if(!assessment&&[1,2].includes(phaseNow.index)&&phaseNow.remaining<=300&&phaseNow.remaining>0)emit('reminder','Synthesis.');
  }

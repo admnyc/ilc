@@ -2,6 +2,8 @@
 
 (()=>{
 const bankBase = new URL('../regents/', document.currentScript.src);
+// The bank scan cuts off the numerator. This crop comes from page 14 of the January 2026 exam.
+const questionCorrections={"algebratwo-126-27":{"images":["data:image/webp;base64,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"],"wordHtml":"<p>27. Use properties of exponents to show why <math><msup><mrow><mo>(</mo><mo>−</mo><mn>64</mn><mo>)</mo></mrow><mfrac><mn>2</mn><mn>3</mn></mfrac></msup><mo>=</mo><mn>16</mn></math>.</p><p>Justify your answer.</p>"}};
 let BANK = null;
 let loadingBank = null;
 let openRequest = 0;
@@ -22,7 +24,11 @@ function loadBank(){
   }
   if(!Array.isArray(window.nexusRegentsBank)||!window.nexusRegentsBank.length)throw new Error('Missing Regents questions');
   BANK=window.nexusRegentsBank;
-  for(const question of BANK)byId.set(question.id,question);
+  for(const question of BANK){
+   const correction=questionCorrections[question.id];
+   if(correction)Object.assign(question,correction);
+   byId.set(question.id,question);
+  }
   return BANK;
  })().finally(()=>{
   loadingBank=null;
@@ -90,6 +96,27 @@ html body #nysed-regents-resources#nysed-regents-resources .regents-question-wor
 html body #nysed-regents-resources#nysed-regents-resources:has(.regents-question-words) #regents-resource-body{background:var(--regents-native-background,#fff)!important}
 html body #nysed-regents-resources#nysed-regents-resources .regents-question-words .regents-word-table-wrap{max-width:100%;overflow-x:auto}
 html body #nysed-regents-resources#nysed-regents-resources .regents-question-words img.regents-word-diagram{max-width:100%!important;object-fit:contain!important}
+html body #nysed-regents-resources#nysed-regents-resources #regents-resource-body{padding:clamp(6px,1vw,14px)!important}
+html body #nysed-regents-resources .regents-meta{padding:3px 6px;margin-bottom:6px}
+html body #nysed-regents-resources .regents-question-row{gap:4px}
+html body #nysed-regents-resources .regents-question-images>img[data-regents-scan]{display:block;width:min(100%,var(--regents-scan-width,100%))!important;height:auto!important;margin:0 0 6px!important}
+html body #nysed-regents-resources .regents-question-words>img.regents-scan-fragment{width:min(100%,var(--regents-scan-em,100%))!important}
+html body #nysed-regents-resources .regents-question-images>img[data-regents-scan]:not([src]){display:none!important}
+html body #nysed-regents-resources#nysed-regents-resources .regents-question-words p{margin-bottom:.3em!important}
+html body #nysed-regents-resources .regents-source{margin-top:6px;padding-top:4px}
+html body #nysed-regents-resources#nysed-regents-resources header.lesson-popout-titlebar{flex-wrap:wrap!important}
+html body #nysed-regents-resources header .pane-ink-tools{position:static!important;flex:0 0 auto;margin:0!important;padding:0!important}
+html body #nysed-regents-resources header .pane-ink-tools>button{min-width:0!important;width:30px!important;height:30px!important;min-height:0!important;padding:2px!important}
+html body .classroom-image-zoom[data-regents-preview] .zoom-surface{flex-direction:column;align-items:stretch;justify-content:flex-start}
+html body .classroom-image-zoom[data-regents-preview] .zoom-controls.lesson-popout-titlebar{position:static!important;display:flex;align-items:center!important;gap:4px;flex:0 0 auto;min-height:32px}
+html body .classroom-image-zoom[data-regents-preview] .zoom-controls>strong{flex:1 1 auto!important;font-size:16px}
+html body .classroom-image-zoom[data-regents-preview] .zoom-controls .pane-ink-tools{position:static!important;flex:0 0 auto;margin:0!important;padding:0!important}
+html body .classroom-image-zoom[data-regents-preview] .zoom-controls .pane-ink-tools>button{width:30px!important;height:30px!important;padding:2px!important}
+html body .classroom-image-zoom[data-regents-preview] .zoom-content{display:block;flex:1 1 auto;width:100%;height:auto;min-height:0;overflow:auto}
+html body .classroom-image-zoom[data-regents-preview] .zoom-content>img{display:block;max-height:none!important;margin:6px 0!important}
+html body .classroom-image-zoom[data-regents-preview][data-lesson-dock] .zoom-content{height:auto!important;max-height:55dvh}
+html body .classroom-image-zoom[data-regents-preview][data-lesson-dock]{flex:none!important;height:auto!important;min-height:48px!important}
+html body .classroom-image-zoom[data-regents-preview][data-lesson-dock] .zoom-surface{height:auto!important}
 `;document.head.append(regentsViewStyle);
 function context(){return window.classroomRegentsContext?.()||{course:document.getElementById('course-select')?.value||'Algebra 1',key:['course-select','unit-select','lesson-select'].map(id=>document.getElementById(id)?.value||'').join('|'),title:''};}
 function stop(){clearInterval(flashing);flashing=null;panel?.querySelector('[data-flash]')?.setAttribute('aria-pressed','false');}
@@ -106,7 +133,86 @@ function setup(){ensure();const c=context(),courseBank=BANK.filter(q=>q.course==
 function filter(){if(!panel)return;stop();const c=context(),related=panel.querySelector('[data-related]').checked,match=MATCHES[c.key],exam=panel.querySelector('[data-exam]').value,standard=panel.querySelector('[data-standard]').value,query=panel.querySelector('[data-search]').value.toLowerCase().trim();const source=related?(match?.questions||[]).map(m=>byId.get(m.id)).filter(Boolean):BANK.filter(q=>q.course===c.course);pool=source.filter(q=>(!exam||q.exam===exam)&&(!standard||q.standard===standard)&&(!query||(q.text+' '+q.standard+' '+q.exam).toLowerCase().includes(query)));index=0;const select=panel.querySelector('[data-question]');select.replaceChildren();pool.forEach((q,i)=>select.append(option(i,q.exam+' · Q'+q.q)));render();}
 function render(){const c=context();panel.querySelector('header strong').textContent='Regents Questions';panel.querySelector('header strong').title=c.course+' · NYSED';panel.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));panel.querySelector('.regents-question-tools').hidden=true;panel.querySelector('[data-flash]').hidden=view!=='regents';if(view==='reference'){const ref=REFS[c.course];body.replaceChildren();if(ref){const note=document.createElement('p');note.className='regents-note';note.textContent=ref.label+'. Embedded for classroom use.';body.append(note);const img=document.createElement('img');img.src=ref.image;img.alt=c.course+' NYSED reference sheet';body.append(img);const source=document.createElement('p');source.className='regents-source';source.innerHTML='<a target="_blank" rel="noopener" href="'+ref.url+'">Original standalone reference PDF ↗</a> · <a target="_blank" rel="noopener" href="'+ref.fallback+'">Official exam copy ↗</a><br>Source: New York State Education Department, Regents Examination, August 2026. Reproduced for educational use.';body.append(source);}}else drawQuestion();fit();}
 function advance(delta){if(!pool.length)return;index=(index+delta+pool.length)%pool.length;drawQuestion();}
-function drawQuestion(){if(view!=='regents')return;panel.querySelectorAll('[data-format]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.format===questionFormat)));body.replaceChildren();const q=pool[index];for(const name of ['previous','next','random'])panel.querySelector('[data-'+name+']').disabled=!q;if(!q){const p=document.createElement('p');p.textContent='No related questions found for these filters. Clear the filters or turn off “Related to this lesson” to browse this course’s full bank.';body.append(p);return;}panel.querySelector('[data-question]').value=String(index);const meta=document.createElement('div');meta.className='regents-meta';const reason=MATCHES[context().key]?.questions.find(m=>m.id===q.id)?.reason;meta.textContent=q.exam+' · Question '+q.q+' · '+q.standard+(q.credits?' · '+q.credits+' credits':'')+' · '+(index+1)+' of '+pool.length+(reason?' · '+reason:'');body.append(meta);const questionRow=document.createElement('div');questionRow.className='regents-question-row';const questionArea=document.createElement('div');questionArea.className='regents-question-images';const answerIcon=document.createElement('button');answerIcon.type='button';answerIcon.className='regents-answer-toggle';answerIcon.textContent='◉';answerIcon.title='Show / hide solution';answerIcon.setAttribute('aria-label','Show or hide solution');answerIcon.setAttribute('aria-expanded','false');questionRow.append(questionArea,answerIcon);body.append(questionRow);if(questionFormat==='words'&&(q.wordHtml||q.words?.length)){questionArea.classList.add('regents-question-words');try{const doc=frame.contentDocument;const sample=doc.querySelector('.problem-question-card p,.section-question-card p,.im-c-math-content p');if(sample){const css=doc.defaultView.getComputedStyle(sample);questionArea.style.setProperty('--regents-native-family',css.fontFamily);questionArea.style.setProperty('--regents-native-size',css.fontSize);questionArea.style.setProperty('--regents-native-line',css.lineHeight);questionArea.style.setProperty('--regents-native-color',css.color);const card=sample.closest('.problem-question-card,.section-question-card,.im-c-math-content');if(card){const bg=doc.defaultView.getComputedStyle(card).backgroundColor;if(bg!=='rgba(0, 0, 0, 0)'&&bg!=='transparent')panel.style.setProperty('--regents-native-background',bg);}}}catch(e){}if(q.wordHtml){const word=document.createElement('div');word.className='regents-word-document';word.innerHTML=q.wordHtml;questionArea.append(word);}else for(const block of q.words){if(block.type==='text'){const p=document.createElement('p');p.innerHTML=block.html;questionArea.append(p);}else{const crop=document.createElement('div');crop.className='regents-original-fragment';crop.style.aspectRatio=String(block.ratio);const img=document.createElement('img');img.src=q.images[block.image];img.alt='Original mathematical notation or diagram, question '+q.q;img.style.setProperty('top',(-block.top/(block.bottom-block.top)*100)+'%','important');crop.append(img);questionArea.append(crop);}}}else{q.images.forEach((src,i)=>{const img=document.createElement('img');img.src=src;img.alt=q.course+' Regents '+q.exam+', question '+q.q+(q.images.length>1?', section '+(i+1):'');questionArea.append(img);});}const answer=document.createElement('details');answer.className='regents-answer-side';answer.hidden=true;answer.open=true;answerIcon.onclick=()=>{answer.hidden=!answer.hidden;questionRow.classList.toggle('answer-visible',!answer.hidden);answerIcon.setAttribute('aria-expanded',String(!answer.hidden));};const summary=document.createElement('summary');summary.textContent='Solution / scoring';answer.append(summary);const p=document.createElement('p');p.textContent=q.answer?'Official multiple-choice answer: ('+q.answer+').':'Constructed response: use the official rating guide for the scoring criteria and accepted approaches.';answer.append(p);const guide=document.createElement('a');guide.href=q.guide;guide.target='_blank';guide.rel='noopener';guide.textContent='NYSED rating guide · question '+q.q+' ↗';answer.append(guide);questionRow.append(answer);const credit=document.createElement('div');credit.className='regents-source';const link=document.createElement('a');link.href=q.url+'#page='+q.pages[0];link.target='_blank';link.rel='noopener';link.textContent='Original NYSED exam · PDF page '+q.pages[0]+' ↗';credit.append(link,document.createElement('br'),document.createTextNode('Source: New York State Education Department. '+q.course+' Regents Examination, '+q.exam+', question '+q.q+'. Reproduced for educational use.'));body.append(credit);attachInk(questionArea);body.scrollTop=0;body.scrollLeft=0;applyZoom();}
+function appendQuestionScan(area, src, label, fragment){
+ const img=document.createElement('img');
+ img.alt=label;
+ img.dataset.regentsScan='';
+ img.className=fragment?'regents-scan-fragment':'regents-scan-page';
+ const source=new Image();
+ source.onload=()=>{
+  try {
+   const width=source.naturalWidth;
+   const top=fragment?Math.max(0,Math.floor(fragment.top*source.naturalHeight)):0;
+   const bottom=fragment?Math.min(source.naturalHeight,Math.ceil(fragment.bottom*source.naturalHeight)):source.naturalHeight;
+   const height=bottom-top;
+   const canvas=document.createElement('canvas');
+   canvas.width=width;
+   canvas.height=height;
+   const ctx=canvas.getContext('2d',{willReadFrequently:true});
+   ctx.fillStyle='#fff';
+   ctx.fillRect(0,0,width,height);
+   ctx.drawImage(source,0,-top);
+   const pixels=ctx.getImageData(0,0,width,height).data;
+   const dark=(x,y,threshold)=>{
+    const offset=(y*width+x)*4;
+    return Math.min(pixels[offset],pixels[offset+1],pixels[offset+2])<threshold;
+   };
+
+   // Exam page rules run down both outside edges. Ignore a pair of rules so
+   // they do not make a blank answer area count as question content.
+   const edge=Math.min(18,Math.floor(width*0.018));
+   function ruleAt(start,end){
+    for(let x=start;x<end;x++){
+     let ink=0;
+     for(let y=0;y<height;y++)if(dark(x,y,190))ink++;
+     if(ink>=height*0.95)return x;
+    }
+    return -1;
+   }
+   const leftRule=ruleAt(0,edge);
+   const rightRule=ruleAt(width-edge,width);
+   const hasPageRules=leftRule>=0&&rightRule>=0;
+   const start=hasPageRules?leftRule+1:0;
+   const end=hasPageRules?rightRule:width;
+   let left=end,right=start-1,first=height,last=-1;
+   for(let x=start;x<end;x++){
+    // Include antialiasing but skip adjacent pixels that still belong to a rule.
+    if(hasPageRules&&(x<start+4||x>=end-4))continue;
+    for(let y=0;y<height;y++){
+     if(!dark(x,y,222))continue;
+     left=Math.min(left,x);
+     right=Math.max(right,x);
+     first=Math.min(first,y);
+     last=Math.max(last,y);
+    }
+   }
+   if(last>=0){
+    const padding=8;
+    const x=Math.max(start+(hasPageRules?4:0),left-padding),y=Math.max(0,first-padding);
+    const cropWidth=Math.min(end-(hasPageRules?4:0),right+1+padding)-x;
+    const cropHeight=Math.min(height,last+1+padding)-y;
+    const cropped=document.createElement('canvas');
+    cropped.width=cropWidth;
+    cropped.height=cropHeight;
+    const output=cropped.getContext('2d');
+    output.fillStyle='#fff';
+    output.fillRect(0,0,cropWidth,cropHeight);
+    output.drawImage(canvas,x,y,cropWidth,cropHeight,0,0,cropWidth,cropHeight);
+    img.style.setProperty('--regents-scan-em',cropWidth/24+'em');
+    img.style.setProperty('--regents-scan-width',cropWidth*1.7+'px');
+    img.src=cropped.toDataURL('image/png');
+    return;
+   }
+  } catch (error) {
+   console.warn('Could not crop a Regents question image',error);
+  }
+  img.src=src;
+ };
+ source.onerror=()=>{img.src=src;};
+ area.append(img);
+ source.src=src;
+}
+function drawQuestion(){if(view!=='regents')return;panel.querySelectorAll('[data-format]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.format===questionFormat)));body.replaceChildren();const q=pool[index];for(const name of ['previous','next','random'])panel.querySelector('[data-'+name+']').disabled=!q;if(!q){const p=document.createElement('p');p.textContent='No related questions found for these filters. Clear the filters or turn off “Related to this lesson” to browse this course’s full bank.';body.append(p);return;}panel.querySelector('[data-question]').value=String(index);const meta=document.createElement('div');meta.className='regents-meta';const reason=MATCHES[context().key]?.questions.find(m=>m.id===q.id)?.reason;meta.textContent=q.exam+' · Question '+q.q+' · '+q.standard+(q.credits?' · '+q.credits+' credits':'')+' · '+(index+1)+' of '+pool.length+(reason?' · '+reason:'');body.append(meta);const questionRow=document.createElement('div');questionRow.className='regents-question-row';const questionArea=document.createElement('div');questionArea.className='regents-question-images';const answerIcon=document.createElement('button');answerIcon.type='button';answerIcon.className='regents-answer-toggle';answerIcon.textContent='◉';answerIcon.title='Show / hide solution';answerIcon.setAttribute('aria-label','Show or hide solution');answerIcon.setAttribute('aria-expanded','false');questionRow.append(questionArea,answerIcon);body.append(questionRow);if(questionFormat==='words'&&(q.wordHtml||q.words?.length)){questionArea.classList.add('regents-question-words');try{const doc=frame.contentDocument;const sample=doc.querySelector('.problem-question-card p,.section-question-card p,.im-c-math-content p');if(sample){const css=doc.defaultView.getComputedStyle(sample);questionArea.style.setProperty('--regents-native-family',css.fontFamily);questionArea.style.setProperty('--regents-native-size',css.fontSize);questionArea.style.setProperty('--regents-native-line',css.lineHeight);questionArea.style.setProperty('--regents-native-color',css.color);const card=sample.closest('.problem-question-card,.section-question-card,.im-c-math-content');if(card){const bg=doc.defaultView.getComputedStyle(card).backgroundColor;if(bg!=='rgba(0, 0, 0, 0)'&&bg!=='transparent')panel.style.setProperty('--regents-native-background',bg);}}}catch(e){}if(q.wordHtml){const word=document.createElement('div');word.className='regents-word-document';word.innerHTML=q.wordHtml;questionArea.append(word);}else for(const block of q.words){if(block.type==='text'){const p=document.createElement('p');p.innerHTML=block.html;questionArea.append(p);}else{appendQuestionScan(questionArea,q.images[block.image],'Regents Question '+q.q+' · original notation or diagram',block);}}}else{q.images.forEach((src,i)=>appendQuestionScan(questionArea,src,'Regents Question '+q.q+(q.images.length>1?' · section '+(i+1):'')));}const answer=document.createElement('details');answer.className='regents-answer-side';answer.hidden=true;answer.open=true;answerIcon.onclick=()=>{answer.hidden=!answer.hidden;questionRow.classList.toggle('answer-visible',!answer.hidden);answerIcon.setAttribute('aria-expanded',String(!answer.hidden));};const summary=document.createElement('summary');summary.textContent='Solution / scoring';answer.append(summary);const p=document.createElement('p');p.textContent=q.answer?'Official multiple-choice answer: ('+q.answer+').':'Constructed response: use the official rating guide for the scoring criteria and accepted approaches.';answer.append(p);const guide=document.createElement('a');guide.href=q.guide;guide.target='_blank';guide.rel='noopener';guide.textContent='NYSED rating guide · question '+q.q+' ↗';answer.append(guide);questionRow.append(answer);const credit=document.createElement('div');credit.className='regents-source';const link=document.createElement('a');link.href=q.url+'#page='+q.pages[0];link.target='_blank';link.rel='noopener';link.textContent='Original NYSED exam · PDF page '+q.pages[0]+' ↗';credit.append(link,document.createElement('br'),document.createTextNode('Source: New York State Education Department. '+q.course+' Regents Examination, '+q.exam+', question '+q.q+'. Reproduced for educational use.'));body.append(credit);attachInk(questionArea);body.scrollTop=0;body.scrollLeft=0;applyZoom();}
 function attachInk(area){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.classList.add('regents-ink');svg.setAttribute('viewBox','0 0 1000 1000');svg.setAttribute('preserveAspectRatio','none');area.append(svg);let stroke=null,pointer=null;
  const point=e=>{const r=svg.getBoundingClientRect();return [(e.clientX-r.left)*1000/Math.max(1,r.width),(e.clientY-r.top)*1000/Math.max(1,r.height)];};
