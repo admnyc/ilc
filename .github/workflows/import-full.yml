@@ -1,0 +1,26 @@
+name: Import Full edition
+on:
+  push:
+    paths:
+      - '.github/workflows/import-full.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Copy pinned Full release
+        run: |
+          git clone https://github.com/admnyc/full.git /tmp/nexus-full
+          git -C /tmp/nexus-full checkout 1aa6cc965add3c99610b8d55d45a4bc993632886
+          rsync -a --exclude='.git' --exclude='.github' /tmp/nexus-full/ ./
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Publish pinned Full edition to ILC"
+          git pull --rebase origin main
+          git push origin HEAD:main
