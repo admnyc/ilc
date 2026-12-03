@@ -5078,6 +5078,83 @@ function calculatorPopoutPlacement(kind){
 function positionCalculatorPopout(popup,placement){
  try{popup.resizeTo(placement.width,placement.height);popup.moveTo(placement.left,placement.top);}catch(e){/* Browser window placement may be restricted. */}
 }
+const ahaBoardHome='https://ahaboard.ai/';
+let ahaBoardPopout=null;
+function ahaBoardLessonKey(){
+ const context=window.classroomRegentsContext();
+ return 'k478-ahaboard-replay|'+context.key;
+}
+function ahaBoardAddress(value){
+ try{
+  const url=new URL(value);
+  if(url.protocol==='https:'&&!url.username&&!url.password&&
+   (url.hostname==='ahaboard.ai'||url.hostname.endsWith('.ahaboard.ai')))return url.href;
+ }catch{}
+ return '';
+}
+function savedAhaBoardReplay(storageKey=ahaBoardLessonKey()){
+ try{return ahaBoardAddress(localStorage.getItem(storageKey)||'');}catch{return '';}
+}
+
+function showAhaBoardSettings(fallbackURL=''){
+ let dialog=$('ahaboard-settings');
+ if(!dialog){
+  dialog=document.createElement('dialog');
+  dialog.id='ahaboard-settings';
+  dialog.setAttribute('aria-labelledby','ahaboard-settings-title');
+  dialog.innerHTML='<form><header><h2 id="ahaboard-settings-title">AhaBoard replay</h2><button type="button" data-close aria-label="Close">×</button></header><label for="ahaboard-replay-url">Replay link for this lesson</label><input id="ahaboard-replay-url" type="url" placeholder="https://ahaboard.ai/…" autocomplete="off"><p role="status" data-status></p><div class="ahaboard-actions"><button type="submit">Save link</button><button type="button" data-remove>Remove link</button><a data-fallback target="_blank" rel="noopener noreferrer" hidden>Open in a new tab ↗</a></div></form>';
+  document.body.append(dialog);
+  const input=dialog.querySelector('input');
+  const status=dialog.querySelector('[data-status]');
+  dialog.querySelector('form').onsubmit=event=>{
+   event.preventDefault();
+   const url=ahaBoardAddress(input.value.trim());
+   if(!url){status.textContent='Paste a valid AhaBoard share link.';return;}
+   try{localStorage.setItem(dialog.dataset.lessonKey,url);dialog.close();}
+   catch{status.textContent='This browser could not save the replay link.';}
+  };
+  dialog.querySelector('[data-remove]').onclick=()=>{
+   try{localStorage.removeItem(dialog.dataset.lessonKey);dialog.close();}
+   catch{status.textContent='This browser could not remove the replay link.';}
+  };
+  dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+ }
+ const storageKey=ahaBoardLessonKey();
+ dialog.dataset.lessonKey=storageKey;
+ const replay=savedAhaBoardReplay(storageKey);
+ dialog.querySelector('input').value=replay;
+ dialog.querySelector('[data-remove]').hidden=!replay;
+ const fallback=dialog.querySelector('[data-fallback]');
+ fallback.hidden=!fallbackURL;
+ if(fallbackURL)fallback.href=fallbackURL;
+ dialog.querySelector('[data-status]').textContent=fallbackURL?'The browser blocked the popout. You can open AhaBoard in a new tab.':'Saved on this browser for the current lesson.';
+ if(!dialog.open)dialog.showModal();
+}
+
+function openAhaBoardPopout(){
+ const url=savedAhaBoardReplay()||ahaBoardHome;
+ const placement=calculatorPopoutPlacement();
+ const screenWidth=screen.availWidth||innerWidth;
+ const width=Math.min(screenWidth,Math.max(440,placement.width));
+ const left=Math.min(placement.left,(Number(screen.availLeft)||0)+screenWidth-width);
+ const height=placement.height;
+ try{
+  if(ahaBoardPopout&&!ahaBoardPopout.closed){
+   ahaBoardPopout.location.href=url;
+   ahaBoardPopout.focus();
+   return;
+  }
+ }catch{ahaBoardPopout=null;}
+ const popup=window.open('about:blank','_blank','popup=yes,width='+width+',height='+height+',left='+left+',top='+placement.top+',resizable=yes,scrollbars=yes');
+ if(!popup){showAhaBoardSettings(url);return;}
+ popup.opener=null;
+ popup.location.replace(url);
+ popup.focus();
+ ahaBoardPopout=popup;
+}
+window.openClassroomAhaBoard=openAhaBoardPopout;
+window.editClassroomAhaBoard=()=>showAhaBoardSettings();
+
 const calculatorPopouts={};
 function positionInlineCalculator(){
  if(!calculatorOpen)return;
