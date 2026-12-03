@@ -65,7 +65,7 @@
       });
       header.append(close);
     }
-    if (!header.querySelector('[data-expand],[data-max],button[aria-label^="Maximize"],button[aria-label^="Expand"]') && !panel.classList.contains('nexus-illustrated-visual')) {
+    if (!header.querySelector('[data-expand],[data-screen],[data-max],button[aria-label^="Maximize"],button[aria-label^="Expand"]') && !panel.classList.contains('nexus-illustrated-visual')) {
       let scaledSizeObserver;
       const expand = control('⛶', 'Expand ' + label, 'lesson-popout-expand', () => {
         const scaleText = panel.matches('[id^="nexus-framing-"],#lesson-title-popout,#learning-check-prompts,#enlarged-selection-panel,.nexus-solution-popout');
@@ -109,12 +109,13 @@
 
   function dock(panel) {
     const column = document.getElementById('nexus-overview-framing');
-    if (!panel || !column || !isLessonPopout(panel)) return false;
+    if (!panel || !isLessonPopout(panel)) return false;
     if (panel.hasAttribute('data-regents-screen')) {
       panel.removeAttribute('data-lesson-dock');
       move(panel, document.body);
       return true;
     }
+    if (!column) return false;
     if (panel.matches(expanded)) {
       panel.removeAttribute('data-lesson-dock');
       move(panel, document.body);
