@@ -12,6 +12,9 @@ function loadBank(){
  if(loadingBank)return loadingBank;
  const scripts=[];
  loadingBank=(async()=>{
+  const supplementRequest=fetch(new URL('word-supplement.json',bankBase))
+   .then(response=>response.ok?response.json():null)
+   .catch(()=>null);
   for(let part=1;part<=7;part++){
    const script=document.createElement('script');
    script.src=new URL('bank-'+String(part).padStart(2,'0')+'.js',bankBase).href;
@@ -23,8 +26,14 @@ function loadBank(){
    });
   }
   if(!Array.isArray(window.nexusRegentsBank)||!window.nexusRegentsBank.length)throw new Error('Missing Regents questions');
+  const supplement=await supplementRequest;
   BANK=window.nexusRegentsBank;
   for(const question of BANK){
+   const wordRecord=supplement?.[question.id];
+   if(!question.wordHtml&&typeof wordRecord?.wordHtml==='string'){
+    question.wordHtml=wordRecord.wordHtml;
+    question.wordSource=wordRecord.wordSource;
+   }
    const correction=questionCorrections[question.id];
    if(correction)Object.assign(question,correction);
    byId.set(question.id,question);
@@ -105,6 +114,10 @@ html body #nysed-regents-resources .regents-question-words>img.regents-scan-frag
 html body #nysed-regents-resources .regents-question-images>img[data-regents-scan]:not([src]){display:none!important}
 html body #nysed-regents-resources#nysed-regents-resources .regents-question-words p{margin-bottom:.3em!important}
 html body #nysed-regents-resources .regents-source{margin-top:6px;padding-top:4px}
+html body #nysed-regents-resources .regents-word-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(14em,calc((100% - 2em) / 2))),1fr));gap:.25em 2em;list-style:decimal outside;margin:.35em 0 .5em;padding-inline-start:1.8em}
+html body #nysed-regents-resources .regents-word-choices>li{min-width:0;padding-inline-start:.2em}
+html body #nysed-regents-resources .regents-word-choices>li::marker{content:'(' counter(list-item) ') ';font-weight:650}
+html body #nysed-regents-resources .regents-word-choices>li>p:last-child{margin-bottom:0!important}
 html body #nysed-regents-resources#nysed-regents-resources header.lesson-popout-titlebar{flex-wrap:wrap!important}
 html body #nysed-regents-resources header .pane-ink-tools{position:static!important;flex:0 0 auto;margin:0!important;padding:0!important}
 html body #nysed-regents-resources header .pane-ink-tools>button{min-width:0!important;width:30px!important;height:30px!important;min-height:0!important;padding:2px!important}
@@ -268,7 +281,29 @@ function appendQuestionScan(area, src, label, fragment){
  area.append(img);
  source.src=src;
 }
-function drawQuestion(){if(view!=='regents')return;panel.querySelectorAll('[data-format]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.format===questionFormat)));body.replaceChildren();const q=pool[index];for(const name of ['previous','next','random'])panel.querySelector('[data-'+name+']').disabled=!q;if(!q){const p=document.createElement('p');p.textContent='No related questions found for these filters. Clear the filters or turn off “Related to this lesson” to browse this course’s full bank.';body.append(p);return;}panel.querySelector('[data-question]').value=String(index);const meta=document.createElement('div');meta.className='regents-meta';const reason=MATCHES[context().key]?.questions.find(m=>m.id===q.id)?.reason;meta.textContent=q.exam+' · Question '+q.q+' · '+q.standard+(q.credits?' · '+q.credits+' credits':'')+' · '+(index+1)+' of '+pool.length+(reason?' · '+reason:'');body.append(meta);const questionRow=document.createElement('div');questionRow.className='regents-question-row';const questionArea=document.createElement('div');questionArea.className='regents-question-images';const answerIcon=document.createElement('button');answerIcon.type='button';answerIcon.className='regents-answer-toggle';answerIcon.textContent='◉';answerIcon.title='Show / hide solution';answerIcon.setAttribute('aria-label','Show or hide solution');answerIcon.setAttribute('aria-expanded','false');questionRow.append(questionArea,answerIcon);body.append(questionRow);if(questionFormat==='words'&&(q.wordHtml||q.words?.length)){questionArea.classList.add('regents-question-words');try{const doc=frame.contentDocument;const sample=doc.querySelector('.problem-question-card p,.section-question-card p,.im-c-math-content p');if(sample){const css=doc.defaultView.getComputedStyle(sample);questionArea.style.setProperty('--regents-native-family',css.fontFamily);questionArea.style.setProperty('--regents-native-size',css.fontSize);questionArea.style.setProperty('--regents-native-line',css.lineHeight);questionArea.style.setProperty('--regents-native-color',css.color);const card=sample.closest('.problem-question-card,.section-question-card,.im-c-math-content');if(card){const bg=doc.defaultView.getComputedStyle(card).backgroundColor;if(bg!=='rgba(0, 0, 0, 0)'&&bg!=='transparent')panel.style.setProperty('--regents-native-background',bg);}}}catch(e){}if(q.wordHtml){const word=document.createElement('div');word.className='regents-word-document';word.innerHTML=q.wordHtml;questionArea.append(word);}else for(const block of q.words){if(block.type==='text'){const p=document.createElement('p');p.innerHTML=block.html;questionArea.append(p);}else{appendQuestionScan(questionArea,q.images[block.image],'Regents Question '+q.q+' · original notation or diagram',block);}}}else{q.images.forEach((src,i)=>appendQuestionScan(questionArea,src,'Regents Question '+q.q+(q.images.length>1?' · section '+(i+1):'')));}const answer=document.createElement('details');answer.className='regents-answer-side';answer.hidden=true;answer.open=true;answerIcon.onclick=()=>{answer.hidden=!answer.hidden;questionRow.classList.toggle('answer-visible',!answer.hidden);answerIcon.setAttribute('aria-expanded',String(!answer.hidden));};const summary=document.createElement('summary');summary.textContent='Solution / scoring';answer.append(summary);const p=document.createElement('p');p.textContent=q.answer?'Official multiple-choice answer: ('+q.answer+').':'Constructed response: use the official rating guide for the scoring criteria and accepted approaches.';answer.append(p);const guide=document.createElement('a');guide.href=q.guide;guide.target='_blank';guide.rel='noopener';guide.textContent='NYSED rating guide · question '+q.q+' ↗';answer.append(guide);questionRow.append(answer);const credit=document.createElement('div');credit.className='regents-source';const link=document.createElement('a');link.href=q.url+'#page='+q.pages[0];link.target='_blank';link.rel='noopener';link.textContent='Original NYSED exam · PDF page '+q.pages[0]+' ↗';credit.append(link,document.createElement('br'),document.createTextNode('Source: New York State Education Department. '+q.course+' Regents Examination, '+q.exam+', question '+q.q+'. Reproduced for educational use.'));body.append(credit);attachInk(questionArea);body.scrollTop=0;body.scrollLeft=0;applyZoom();}
+function formatWordChoices(word){
+ for(const wrapper of word.querySelectorAll('.regents-word-table-wrap')){
+  const labels=[...wrapper.querySelectorAll('td.regents-choice-number')];
+  if(labels.length!==4)continue;
+  const choices=new Map();
+  for(const label of labels){
+   const key=label.textContent.trim().match(/^\(?([1-4])\)$/)?.[1];
+   const cell=label.nextElementSibling;
+   if(key&&cell&&!cell.matches('.regents-choice-number'))choices.set(Number(key),cell);
+  }
+  if(choices.size!==4)continue;
+  const list=document.createElement('ol');
+  list.className='regents-word-choices';
+  list.setAttribute('aria-label','Answer choices');
+  for(let index=1;index<=4;index++){
+   const item=document.createElement('li');
+   item.append(...choices.get(index).childNodes);
+   list.append(item);
+  }
+  wrapper.replaceWith(list);
+ }
+}
+function drawQuestion(){if(view!=='regents')return;panel.querySelectorAll('[data-format]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.format===questionFormat)));body.replaceChildren();const q=pool[index];for(const name of ['previous','next','random'])panel.querySelector('[data-'+name+']').disabled=!q;if(!q){const p=document.createElement('p');p.textContent='No related questions found for these filters. Clear the filters or turn off “Related to this lesson” to browse this course’s full bank.';body.append(p);return;}panel.querySelector('[data-question]').value=String(index);const meta=document.createElement('div');meta.className='regents-meta';const reason=MATCHES[context().key]?.questions.find(m=>m.id===q.id)?.reason;meta.textContent=q.exam+' · Question '+q.q+' · '+q.standard+(q.credits?' · '+q.credits+' credits':'')+' · '+(index+1)+' of '+pool.length+(reason?' · '+reason:'');body.append(meta);const questionRow=document.createElement('div');questionRow.className='regents-question-row';const questionArea=document.createElement('div');questionArea.className='regents-question-images';const answerIcon=document.createElement('button');answerIcon.type='button';answerIcon.className='regents-answer-toggle';answerIcon.textContent='◉';answerIcon.title='Show / hide solution';answerIcon.setAttribute('aria-label','Show or hide solution');answerIcon.setAttribute('aria-expanded','false');questionRow.append(questionArea,answerIcon);body.append(questionRow);if(questionFormat==='words'&&(q.wordHtml||q.words?.length)){questionArea.classList.add('regents-question-words');try{const doc=frame.contentDocument;const sample=doc.querySelector('.problem-question-card p,.section-question-card p,.im-c-math-content p');if(sample){const css=doc.defaultView.getComputedStyle(sample);questionArea.style.setProperty('--regents-native-family',css.fontFamily);questionArea.style.setProperty('--regents-native-size',css.fontSize);questionArea.style.setProperty('--regents-native-line',css.lineHeight);questionArea.style.setProperty('--regents-native-color',css.color);const card=sample.closest('.problem-question-card,.section-question-card,.im-c-math-content');if(card){const bg=doc.defaultView.getComputedStyle(card).backgroundColor;if(bg!=='rgba(0, 0, 0, 0)'&&bg!=='transparent')panel.style.setProperty('--regents-native-background',bg);}}}catch(e){}if(q.wordHtml){const word=document.createElement('div');word.className='regents-word-document';word.innerHTML=q.wordHtml;formatWordChoices(word);questionArea.append(word);}else for(const block of q.words){if(block.type==='text'){const p=document.createElement('p');p.innerHTML=block.html;questionArea.append(p);}else{appendQuestionScan(questionArea,q.images[block.image],'Regents Question '+q.q+' · original notation or diagram',block);}}}else{q.images.forEach((src,i)=>appendQuestionScan(questionArea,src,'Regents Question '+q.q+(q.images.length>1?' · section '+(i+1):'')));}const answer=document.createElement('details');answer.className='regents-answer-side';answer.hidden=true;answer.open=true;answerIcon.onclick=()=>{answer.hidden=!answer.hidden;questionRow.classList.toggle('answer-visible',!answer.hidden);answerIcon.setAttribute('aria-expanded',String(!answer.hidden));};const summary=document.createElement('summary');summary.textContent='Solution / scoring';answer.append(summary);const p=document.createElement('p');p.textContent=q.answer?'Official multiple-choice answer: ('+q.answer+').':'Constructed response: use the official rating guide for the scoring criteria and accepted approaches.';answer.append(p);const guide=document.createElement('a');guide.href=q.guide;guide.target='_blank';guide.rel='noopener';guide.textContent='NYSED rating guide · question '+q.q+' ↗';answer.append(guide);questionRow.append(answer);const credit=document.createElement('div');credit.className='regents-source';const link=document.createElement('a');link.href=q.url+'#page='+q.pages[0];link.target='_blank';link.rel='noopener';link.textContent='Original NYSED exam · PDF page '+q.pages[0]+' ↗';credit.append(link,document.createElement('br'),document.createTextNode('Source: New York State Education Department. '+q.course+' Regents Examination, '+q.exam+', question '+q.q+'. Reproduced for educational use.'));body.append(credit);attachInk(questionArea);body.scrollTop=0;body.scrollLeft=0;applyZoom();}
 function attachInk(area){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.classList.add('regents-ink');svg.setAttribute('viewBox','0 0 1000 1000');svg.setAttribute('preserveAspectRatio','none');area.append(svg);let stroke=null,pointer=null;
  const point=e=>{const r=svg.getBoundingClientRect();return [(e.clientX-r.left)*1000/Math.max(1,r.width),(e.clientY-r.top)*1000/Math.max(1,r.height)];};
