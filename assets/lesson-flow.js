@@ -3472,7 +3472,43 @@ $('announcement-toggle').addEventListener('click',()=>{announcementPaused=!annou
 updateAnnouncementPause();
 window.resumeClassroomHeadlines=()=>{announcementPaused=false;updateAnnouncementPause();$('announcement-toggle').hidden=false;};
 
+const schoolPresentationPage=document.documentElement.dataset.presentationUrl;
 let pendingPresentation=null;
+
+window.addEventListener('message',event=>{
+ const pending=pendingPresentation;
+ if(!pending?.popup||!pending.branded||event.origin!==location.origin||event.data?.type!=='k478-request-presentation')return;
+ if(!event.source||event.source.top!==pending.popup||typeof event.data.requestId!=='string')return;
+ pendingPresentation=null;
+ event.source.postMessage({
+  type:'k478-restore-presentation',requestId:event.data.requestId,snapshot:pending.snapshot
+ },event.origin);
+});
+
+function requestSchoolPresentation(){
+ if(!schoolPresentationPage||window.top===window)return;
+ const opener=window.top.opener;
+ if(!opener)return;
+ const requestId=crypto.randomUUID();
+ const timeout=window.setTimeout(()=>window.removeEventListener('message',receive),30000);
+ function receive(event){
+  if(event.origin!==location.origin||event.source!==opener||event.data?.type!=='k478-restore-presentation'||event.data.requestId!==requestId)return;
+  window.removeEventListener('message',receive);
+  window.clearTimeout(timeout);
+  const snapshot=event.data.snapshot;
+  if(!snapshot||typeof snapshot!=='object')return;
+  lessonSelectionReady=false;
+  window.K478_POPUP_BOOT=snapshot;
+  if(snapshot.workbookPages)workbookPageSettings=snapshot.workbookPages;
+  announcementPaused=Boolean(snapshot.announcementPaused);
+  updateAnnouncementPause();
+  restoreWorkspaceSelection();
+  lessonSelectionReady=true;
+  saveLastLessonSelection();
+ }
+ window.addEventListener('message',receive);
+ opener.postMessage({type:'k478-request-presentation',requestId},location.origin);
+}
 window.nexusTakePresentation=token=>{
  if(pendingPresentation?.token!==token)return null;
  const snapshot=pendingPresentation.snapshot;
@@ -3481,19 +3517,20 @@ window.nexusTakePresentation=token=>{
 };
 function openLessonWorkspace(){
  const message=$('workspace-message');
- const url=new URL(location.href);
+ const url=new URL(schoolPresentationPage||location.href);
  url.searchParams.delete('nexusWorkspace');
  const token=crypto.randomUUID();
- url.searchParams.set('nexusPresentation',token);
+ if(!schoolPresentationPage)url.searchParams.set('nexusPresentation',token);
  url.hash='';
  const snapshot={source,course:$('course-select').value,unit:$('unit-select').value,lesson:$('lesson-select').value,section:activeSection,view:supplementalView,settings:personalSettings,announcementPaused,workbookPages:workbookPageSettings};
- pendingPresentation={token,snapshot};
- const popup=window.open(url.href,'K478_Lesson_Workspace_'+$('course-select').value.replace(/\W/g,''),'popup=yes,width=1280,height=900,resizable=yes,scrollbars=yes');
+ pendingPresentation={token,snapshot,branded:Boolean(schoolPresentationPage),popup:null};
+ const popup=window.open(url.href,schoolPresentationPage?'_blank':'K478_Lesson_Workspace_'+$('course-select').value.replace(/\W/g,''),'popup=yes,width=1280,height=900,resizable=yes,scrollbars=yes');
  if(!popup){
   pendingPresentation=null;
   message.textContent='The browser blocked the window. Allow pop-ups for this site, then click Lesson Presentation again.';
   return;
  }
+ pendingPresentation.popup=popup;
  window.setTimeout(()=>{if(pendingPresentation?.token===token)pendingPresentation=null;},30000);
  popup.focus();
  message.textContent='';
@@ -5691,6 +5728,7 @@ restoreWorkspaceSelection();
 restoreLastLessonSelection();
 lessonSelectionReady=true;
 saveLastLessonSelection();
+requestSchoolPresentation();
 
 update();setInterval(()=>{update();updateStaffWorkDialog();},1000);
 installTeachHubTab();
