@@ -110,6 +110,11 @@
   function dock(panel) {
     const column = document.getElementById('nexus-overview-framing');
     if (!panel || !column || !isLessonPopout(panel)) return false;
+    if (panel.hasAttribute('data-regents-screen')) {
+      panel.removeAttribute('data-lesson-dock');
+      move(panel, document.body);
+      return true;
+    }
     if (panel.matches(expanded)) {
       panel.removeAttribute('data-lesson-dock');
       move(panel, document.body);
