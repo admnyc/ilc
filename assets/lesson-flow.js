@@ -2438,9 +2438,9 @@ function lessonOneVariableEquality(source){
  const letters=[...new Set(s.replace(/\\[A-Za-z]+/g,'').replace(/\b(?:sin|cos|tan|log|ln|sqrt|abs|pi|exp)\b/g,'').match(/[A-Za-z]/g)||[])];
  if(letters.length!==1)return null;const v=letters[0];
  const sides=parts.map(p=>'y='+p.replace(/\\[A-Za-z]+|[A-Za-z]/g,t=>t===v?'x':t));
- const exp=parts[0].match(/^(\d+(?:\.\d+)?)\^\{?([A-Za-z])\}?$/);const k=Number(parts[1]);let bounds;
- if(exp&&Number(exp[1])>0&&Number(exp[1])!==1&&k>0){const root=Math.log(k)/Math.log(Number(exp[1]));const pad=2;bounds=[root-pad,root+pad,Math.min(-1,-k*.2),Math.max(2,k*10)];}
- return {latex:sides[0],extraLatex:sides[1],xLabel:v,yLabel:'y',equationBounds:bounds};
+ const exp=parts[0].match(/^(\d+(?:\.\d+)?)\^\{?([A-Za-z])\}?$/);const k=Number(parts[1]);let bounds,exponentialIntersection;
+ if(exp&&Number(exp[1])>0&&Number(exp[1])!==1&&k>0){const root=Math.log(k)/Math.log(Number(exp[1]));exponentialIntersection=[root,k];const pad=2;bounds=[root-pad,root+pad,Math.min(-1,-k*.2),Math.max(2,k*10)];}
+ return {latex:sides[0],extraLatex:sides[1],xLabel:v,yLabel:'y',equationBounds:bounds,exponentialIntersection};
 }
 function lessonGraphSpec(source){const equality=lessonOneVariableEquality(source);if(equality)return equality;const compound=lessonCompoundRelation(source);if(compound)return compound;const two=lessonTwoVariableRelation(source);if(two)return two;const linearInequality=lessonLinearInequality(source);if(linearInequality)return linearInequality;const single=source.match(/^\s*([A-Za-z])\s*(<=|>=|<|>|\\leq?|\\geq?)\s*(-?\d+(?:\.\d+)?)\s*$/);const reverse=source.match(/^\s*(-?\d+(?:\.\d+)?)\s*(<=|>=|<|>|\\leq?|\\geq?)\s*([A-Za-z])\s*$/);if(single||reverse){const variable=single?single[1]:reverse[3],bound=Number(single?single[3]:reverse[1]);let op=(single?single[2]:reverse[2]).replace(/\\leq?/,'<=').replace(/\\geq?/,'>=');if(reverse)op=({'<':'>','>':'<','<=':'>=','>=':'<='})[op];return {latex:'x'+op+bound,xLabel:variable,yLabel:'',boundary:bound};}const explicit=source.match(/^[a-z](?:_\{[^}]+\})?\(x\)=(.+)$/i);if(explicit)return {latex:'y='+explicit[1]};const model=source.match(/^([A-Za-z])=(.+)$/);if(model&&!/[xy]/.test(model[2])){const letters=Array.from(new Set((model[2].replace(/\\[A-Za-z]+/g,'').replace(/\bpi\b/g,'').match(/[A-Za-z]/g)||[]).filter(c=>c!=='e')));if(letters.length===1&&letters[0]!==model[1]){const variable=letters[0];const pattern=new RegExp('(^|[^A-Za-z\\\\])'+variable+'(?![A-Za-z])','g');return {latex:'y='+model[2].replace(pattern,'$1x'),xLabel:variable,yLabel:model[1],positive:variable==='r'};}}return {latex:source};}
 let lessonDesmosResize;
@@ -2497,23 +2497,107 @@ async function ensureLessonDesmos(){
   }
   lessonDesmosResize=new ResizeObserver(()=>requestAnimationFrame(sizeLessonExpressionList));
   lessonDesmosResize.observe(lessonDesmosHost);
-  lessonDesmos.observeEvent('change',()=>requestAnimationFrame(sizeLessonExpressionList));
+  lessonDesmos.observeEvent('change',()=>{
+   requestAnimationFrame(sizeLessonExpressionList);
+   if(!lessonIntersectionInputs)return;
+   const state=new Map(lessonDesmos.getExpressions().map(expression=>[expression.id,expression.latex]));
+   if(lessonIntersectionInputs.some(([id,latex])=>state.get(id)!==latex))clearLessonIntersection();
+  });
  }
  syncLessonDesmos();
  return lessonDesmos;
 }
+function uniqueLessonIntersection(specs){
+ const [first,second]=specs;
+ if(specs.length===1&&first.exponentialIntersection)return first.exponentialIntersection;
+ const relations=specs.flatMap(spec=>spec.extraLatex?[spec,{latex:spec.extraLatex}]:[spec]);
+ if(relations.length!==2||relations.some(spec=>/[<>]|\\(?:le|ge)\b/.test(spec.latex)))return null;
+ if(second?.xLabel&&first.xLabel&&(first.xLabel!==second.xLabel||first.yLabel!==second.yLabel))return null;
+ try{
+  const polynomials=relations.map(spec=>{
+   if(spec.linearCoefficients||!/^y=/.test(spec.latex))return null;
+   const {n,d}=ldParse(spec.latex);
+   return d.length===1?n.map(value=>ldDiv(value,d[0])):null;
+  });
+  const number=value=>Number(value.n)/Number(value.d);
+  const lines=relations.map((spec,i)=>{
+   const p=polynomials[i];
+   return spec.linearCoefficients||(p&&p.length<=2?[number(p[1]||ldZero()),-1,-number(p[0])]:null);
+  });
+  if(lines.every(Boolean)){
+   const [[a,b,c],[d,e,f]]=lines;
+   const det=a*e-b*d;
+   if(!Number.isFinite(det)||Math.abs(det)<=1e-12*Math.max(Math.abs(a*e),Math.abs(b*d)))return null;
+   return [(c*e-b*f)/det,(a*f-c*d)/det];
+  }
+  if(polynomials.every(Boolean)){
+   const difference=ldPolyAdd(polynomials[0],polynomials[1],true);
+   if(difference.length!==3)return null;
+   const [c,b,a]=difference;
+   const discriminant=ldAdd(ldMul(b,b),ldNeg(ldMul(ldFraction(4n),ldMul(a,c))));
+   if(discriminant.n)return null;
+   const root=ldDiv(ldNeg(b),ldMul(ldFraction(2n),a));
+   const y=polynomials[0].reduceRight((value,coefficient)=>ldAdd(ldMul(value,root),coefficient),ldZero());
+   return [number(root),number(y)];
+  }
+ }catch{}
+ return null;
+}
+const lessonIntersectionID='lesson-graph-intersection';
+let lessonIntersectionInputs=null;
+function clearLessonIntersection(){
+ if(!lessonIntersectionInputs)return;
+ lessonIntersectionInputs=null;
+ lessonDesmos.removeExpression({id:lessonIntersectionID});
+ const notice=$('lesson-graph-notice');
+ if(notice?.dataset.intersection){delete notice.dataset.intersection;notice.hidden=true;}
+}
+function showLessonIntersection(point,inputs,variable){
+ const display=point.map(value=>String(Number(value.toPrecision(10))));
+ const latex=point.map(value=>String(value).replace(/e([+-]?\d+)$/,'\\cdot 10^{$1}'));
+ const coordinates='('+display.join(', ')+')';
+ lessonIntersectionInputs=inputs;
+ lessonDesmos.setExpression({id:lessonIntersectionID,latex:'('+latex.join(',')+')',color:'#b51630',pointSize:'13',showLabel:true,label:coordinates});
+ lessonGraphMessage('Intersection '+coordinates+(variable?' · Solution: '+variable+' = '+display[0]:''));
+ $('lesson-graph-notice').dataset.intersection='true';
+}
+
+let graphEquationReview=null;
+function setGraphEquationReview(review){
+ if(graphEquationReview!==review&&graphEquationReview?.hasAttribute('data-equation-graph-paired')){
+  graphEquationReview.removeAttribute('data-equation-graph-paired');
+  graphEquationReview.style.setProperty('--equation-preview-width',maximizedPreviewWidth()+'px');
+ }
+ graphEquationReview=review;
+}
+function equationGraphPlacement(){
+ const review=graphEquationReview,calculator=$('calculator-dialog');
+ if(!review?.open||!review.hasAttribute('data-equation-maximized')||!calculator.open||calculator.hidden||activeCalculatorKind!=='desmos'){
+  review?.removeAttribute('data-equation-graph-paired');
+  return null;
+ }
+ const stacked=innerWidth<660;
+ const width=stacked?innerWidth:Math.round(innerWidth*.44);
+ const height=stacked?Math.round(innerHeight*.4):innerHeight;
+ review.style.setProperty('--equation-preview-width',width+'px');
+ review.style.setProperty('--equation-preview-height',height+'px');
+ review.setAttribute('data-equation-graph-paired','');
+ return {left:stacked?0:width,top:stacked?height:0,width:stacked?innerWidth:innerWidth-width,height:stacked?innerHeight-height:innerHeight};
+}
+
 let lessonFitToken=0;
-function fitLessonGraph(specs){if(!lessonDesmos)return;const token=++lessonFitToken;const host=lessonDesmosHost;const aspect=Math.max(.5,Math.min(3,(host?.clientWidth||600)/Math.max(1,(host?.clientHeight||600)*.65)));const frame=(left,right,bottom,top)=>{if(token!==lessonFitToken)return;lessonDesmos.setMathBounds({left,right,bottom,top});};if(specs.length===1&&specs[0].equationBounds){frame(...specs[0].equationBounds);return;}const two=specs.filter(s=>s.intercepts);if(two.length){const xs=[0,...two.map(s=>s.intercepts[0]),...specs.flatMap(s=>s.boundaries||[s.boundary]).filter(Number.isFinite)],ys=[0,...two.map(s=>s.intercepts[1])];for(let i=0;i<two.length;i++)for(let j=i+1;j<two.length;j++){const [a,b,c]=two[i].linearCoefficients,[d,e,f]=two[j].linearCoefficients,det=a*e-b*d;if(Math.abs(det)>1e-10){const x=(c*e-b*f)/det,y=(a*f-c*d)/det;if(Number.isFinite(x)&&Number.isFinite(y)){xs.push(x);ys.push(y);}}}const lo=Math.min(...xs),hi=Math.max(...xs),bot=Math.min(...ys),top=Math.max(...ys),xp=Math.max(2,(hi-lo)*.25),yp=Math.max(2,(top-bot)*.25);const cx=(lo+hi)/2,cy=(bot+top)/2,hw=Math.max((hi-lo)/2+xp,((top-bot)/2+yp)*aspect),hh=hw/aspect;frame(cx-hw,cx+hw,cy-hh,cy+hh);return;}const boundaries=specs.flatMap(s=>s.boundaries||[s.boundary]).filter(Number.isFinite);if(boundaries.length){const low=Math.min(...boundaries),high=Math.max(...boundaries),pad=Math.max(2,Math.min(25,Math.max(Math.abs(low),Math.abs(high))*.08),(high-low)*.25);const half=(high-low+2*pad)/(2*aspect);frame(low-pad,high+pad,-half,half);return;}const linear=specs.length===1&&specs[0].latex.replace(/\s/g,'').match(/^y=([+-]?(?:\d+(?:\.\d+)?)?)x([+-]\d+(?:\.\d+)?)?$/);if(linear){const m=linear[1]===''||linear[1]==='+'?1:linear[1]==='-'?-1:Number(linear[1]),c=Number(linear[2]||0);if(m&&Number.isFinite(c/m)){const root=-c/m,lo=Math.min(0,root),hi=Math.max(0,root),pad=Math.max(3,(hi-lo)*.25),l=lo-pad,r=hi+pad,ys=[m*l+c,m*r+c,0],bottom=Math.min(...ys),top=Math.max(...ys),yp=Math.max(1,(top-bottom)*.1);frame(l,r,bottom-yp,top+yp);return;}}const positive=specs.length>0&&specs.every(s=>s.positive);const left=positive?0.2:-10,right=10,xs=Array.from({length:81},(_,i)=>left+(right-left)*i/80).filter(x=>Math.abs(x)>0.0001);const samples=[],features=[];let pending=0,done=false,collecting=true;const helpers=[];
+function fitLessonGraph(specs,point){if(!lessonDesmos)return;const token=++lessonFitToken;const host=lessonDesmosHost;const aspect=Math.max(.5,Math.min(3,(host?.clientWidth||600)/Math.max(1,(host?.clientHeight||600)*.65)));const frame=(left,right,bottom,top)=>{if(token!==lessonFitToken)return;lessonDesmos.setMathBounds({left,right,bottom,top});};if(point){const [x,y]=point;const h=Math.max(3,Math.abs(y)*.18,Math.abs(x)*.12/aspect),w=h*aspect;frame(x-w,x+w,y-h,y+h);return;}if(specs.length===1&&specs[0].equationBounds){frame(...specs[0].equationBounds);return;}const two=specs.filter(s=>s.intercepts);if(two.length){const xs=[0,...two.map(s=>s.intercepts[0]),...specs.flatMap(s=>s.boundaries||[s.boundary]).filter(Number.isFinite)],ys=[0,...two.map(s=>s.intercepts[1])];for(let i=0;i<two.length;i++)for(let j=i+1;j<two.length;j++){const [a,b,c]=two[i].linearCoefficients,[d,e,f]=two[j].linearCoefficients,det=a*e-b*d;if(Math.abs(det)>1e-10){const x=(c*e-b*f)/det,y=(a*f-c*d)/det;if(Number.isFinite(x)&&Number.isFinite(y)){xs.push(x);ys.push(y);}}}const lo=Math.min(...xs),hi=Math.max(...xs),bot=Math.min(...ys),top=Math.max(...ys),xp=Math.max(2,(hi-lo)*.25),yp=Math.max(2,(top-bot)*.25);const cx=(lo+hi)/2,cy=(bot+top)/2,hw=Math.max((hi-lo)/2+xp,((top-bot)/2+yp)*aspect),hh=hw/aspect;frame(cx-hw,cx+hw,cy-hh,cy+hh);return;}const boundaries=specs.flatMap(s=>s.boundaries||[s.boundary]).filter(Number.isFinite);if(boundaries.length){const low=Math.min(...boundaries),high=Math.max(...boundaries),pad=Math.max(2,Math.min(25,Math.max(Math.abs(low),Math.abs(high))*.08),(high-low)*.25);const half=(high-low+2*pad)/(2*aspect);frame(low-pad,high+pad,-half,half);return;}const linear=specs.length===1&&specs[0].latex.replace(/\s/g,'').match(/^y=([+-]?(?:\d+(?:\.\d+)?)?)x([+-]\d+(?:\.\d+)?)?$/);if(linear){const m=linear[1]===''||linear[1]==='+'?1:linear[1]==='-'?-1:Number(linear[1]),c=Number(linear[2]||0);if(m&&Number.isFinite(c/m)){const root=-c/m,lo=Math.min(0,root),hi=Math.max(0,root),pad=Math.max(3,(hi-lo)*.25),l=lo-pad,r=hi+pad,ys=[m*l+c,m*r+c,0],bottom=Math.min(...ys),top=Math.max(...ys),yp=Math.max(1,(top-bottom)*.1);frame(l,r,bottom-yp,top+yp);return;}}const positive=specs.length>0&&specs.every(s=>s.positive);const left=positive?0.2:-10,right=10,xs=Array.from({length:81},(_,i)=>left+(right-left)*i/80).filter(x=>Math.abs(x)>0.0001);const samples=[],features=[];let pending=0,done=false,collecting=true;const helpers=[];
 function finish(){if(done||pending||collecting||token!==lessonFitToken)return;done=true;const values=samples.filter(Number.isFinite).filter(y=>Math.abs(y)<1e10).sort((a,b)=>a-b);let bottom=-10,top=10;if(values.length>=5){bottom=values[Math.floor((values.length-1)*.05)];top=values[Math.floor((values.length-1)*.95)];const pad=Math.max(1,(top-bottom)*.14);bottom-=pad;top+=pad;}let l=positive?0:left-1,r=right+1;if(features.length){if(bottom>0&&top>0)bottom=0;if(top<0&&bottom<0)top=0;}frame(l,r,bottom,top);for(const h of helpers)h.unobserve?.('listValue.classroomFit');}
 for(const spec of specs.flatMap(s=>s.extraLatex?[s,{latex:s.extraLatex}]:[s])){const match=spec.latex.match(/^y=(.+)$/);if(!match||!/(^|[^A-Za-z\\])x(?![A-Za-z])/.test(match[1]))continue;const list='\\left['+xs.map(x=>Number(x.toFixed(5))).join(',')+'\\right]';const latex=match[1].replace(/(^|[^A-Za-z\\])x(?![A-Za-z])/g,(_,before)=>before+'\\left('+list+'\\right)');try{const h=lessonDesmos.HelperExpression({latex});helpers.push(h);pending++;let received=false;const read=()=>{if(received||!Array.isArray(h.listValue))return;received=true;samples.push(...h.listValue);for(let i=1;i<h.listValue.length;i++){const a=h.listValue[i-1],b=h.listValue[i];if(Number.isFinite(a)&&Number.isFinite(b)&&(a===0||b===0||a*b<0))features.push(xs[i]);}pending--;finish();};h.observe('listValue.classroomFit',read);read();}catch(e){}}
 collecting=false;setTimeout(()=>{pending=0;finish();},1000);if(!pending)finish();}
-async function graphLessonEquations(text){
+async function graphLessonEquations(text,review=null){
  const equations=String(text).split(/\n+/).map(cleanLessonEquation).filter(Boolean).map(e=>{const n=normalizeLessonRelation(e);return /[<>]/.test(n)?n:e;});
  if(!equations.length)throw new Error('Enter or correct an equation first.');
  if(equations.length>15||equations.some(e=>e.length>1000))throw new Error('Graph up to 15 equations at a time, one per line.');
- openCalculator('desmos',$('open-desmos'));
+ openCalculator('desmos',review?.querySelector('.graph-submit-equation')||$('open-desmos'),review);
  await ensureLessonDesmos();
  if(!calculatorOpen||activeCalculatorKind!=='desmos')return;
+ clearLessonIntersection();
  for(const sourceEquation of equations){
   let id=lessonEquationGraphIDs.get(sourceEquation);
   if(!id){
@@ -2531,7 +2615,20 @@ async function graphLessonEquations(text){
   lessonDesmos.setExpression({id,latex});
   if(spec.extraLatex)lessonDesmos.setExpression({id:id+"-rhs",latex:spec.extraLatex});
  }
- const specs=Array.from(lessonEquationGraphIDs.keys()).map(lessonGraphSpec);const named=specs.length>0&&specs[0].xLabel&&specs.every(s=>s.xLabel===specs[0].xLabel&&s.yLabel===specs[0].yLabel);lessonDesmos.updateSettings({xAxisLabel:named?specs[0].xLabel:'',yAxisLabel:named?specs[0].yLabel:''});requestAnimationFrame(()=>{lessonDesmos.resize();sizeLessonExpressionList();fitLessonGraph(specs);});
+ const existing=new Map(lessonDesmos.getExpressions().map(expression=>[expression.id,expression.latex]));
+ const plotted=Array.from(lessonEquationGraphIDs,([source,id])=>({source,id,spec:lessonGraphSpec(source)})).filter(({id})=>existing.has(id));
+ const specs=plotted.map(({spec})=>spec);
+ const current=plotted.find(({source})=>source===equations.at(-1));
+ const group=equations.length===1&&current?.spec.extraLatex?[current]:plotted;
+ const reads=group.flatMap(({id,spec})=>spec.extraLatex?[[id,spec.latex],[id+'-rhs',spec.extraLatex]]:[[id,spec.latex]]);
+ const candidate=reads.every(([id,latex])=>existing.get(id)===latex)?uniqueLessonIntersection(group.map(({spec})=>spec)):null;
+ const point=candidate?.every(Number.isFinite)?candidate:null;
+ const axisSpecs=point?group.map(({spec})=>spec):specs;
+ const named=axisSpecs.length>0&&axisSpecs[0].xLabel&&axisSpecs.every(s=>s.xLabel===axisSpecs[0].xLabel&&s.yLabel===axisSpecs[0].yLabel);
+ lessonDesmos.updateSettings({xAxisLabel:named?axisSpecs[0].xLabel:'',yAxisLabel:named?axisSpecs[0].yLabel:''});
+ if(point)showLessonIntersection(point,reads,group.length===1?group[0].spec.xLabel:'');
+ requestAnimationFrame(()=>{lessonDesmos.resize();sizeLessonExpressionList();fitLessonGraph(specs,point);});
+ return point;
 }
 window.previewClassroomEquation=target=>{const panel=openLessonGraphReview(target,true);panel.classList.add('image-only-equation-preview');if(!panel.hasAttribute('data-equation-card'))window.bringLatestClassroomImage?.(panel);const exact=readLessonEquation(target);const graph=panel.querySelector('.graph-submit-equation');const valid=canGraphLessonEquation(exact)&&/[=<>]|[a-z]\s*\(/i.test(exact);graph.hidden=!valid;graph.setAttribute('aria-label','Graph in Desmos in Pane 3');graph.title='Graph in Desmos · Pane 3';graph.innerHTML='<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18M4 18c4 0 4-12 8-12s4 12 8 12"/></svg>';panel.querySelector('.graph-read-picture').hidden=true;};
 
@@ -2566,6 +2663,7 @@ function openLessonGraphReview(target,inColumnTwo=false){
   maximize.type='button';
   maximize.className='equation-card-close';
   function fitMaximized(){
+   if(graphEquationReview===panel&&equationGraphPlacement())return;
    panel.style.setProperty('--equation-preview-width',maximizedPreviewWidth()+'px');
   }
   function syncMaximize(){
@@ -2574,6 +2672,7 @@ function openLessonGraphReview(target,inColumnTwo=false){
    maximize.setAttribute('aria-label',expanded?'Restore equation to column 2':'Maximize equation preview');
    maximize.title=maximize.getAttribute('aria-label');
    if(expanded)fitMaximized();
+   if(graphEquationReview===panel&&calculatorOpen)positionThirdPaneCalculator();
   }
   maximize.onclick=()=>{
    const expanded=panel.toggleAttribute('data-equation-maximized');
@@ -2583,7 +2682,13 @@ function openLessonGraphReview(target,inColumnTwo=false){
    syncMaximize();
   };
   window.addEventListener('resize',fitMaximized);
-  panel.addEventListener('close',()=>window.removeEventListener('resize',fitMaximized),{once:true});
+  panel.addEventListener('close',()=>{
+   window.removeEventListener('resize',fitMaximized);
+   if(graphEquationReview===panel){
+    setGraphEquationReview(null);
+    if(calculatorOpen)positionThirdPaneCalculator();
+   }
+  },{once:true});
   syncMaximize();
   header.append(title,panel.querySelector('.graph-submit-equation').parentElement,maximize,close);
   panel.prepend(header);
@@ -2613,7 +2718,7 @@ function openLessonGraphReview(target,inColumnTwo=false){
   finally{read.disabled=false;}
  };
  read.disabled=!imageSource;read.addEventListener('click',readPicture);
- graph.addEventListener('click',async()=>{graph.disabled=true;say('Opening Desmos…');try{await graphLessonEquations(input.value);if(!inColumnTwo){panel.close();panel.remove();}}catch(e){say(e.message||'Desmos could not load. Try again.');}finally{graph.disabled=false;}});
+ graph.addEventListener('click',async()=>{graph.disabled=true;say('Opening Desmos…');try{const point=await graphLessonEquations(input.value,inColumnTwo?panel:null);if(!point)say('Graph ready.');if(!inColumnTwo){panel.close();panel.remove();}}catch(e){say(e.message||'Desmos could not load. Try again.');}finally{graph.disabled=false;}});
  panel.addEventListener('close',()=>panel.remove(),{once:true});
  say(exact?'Equation text found. Check it, then graph in Pane 3.':'Try the picture reader, or type the equation while viewing the picture.');
  if(!exact&&imageSource)readPicture();
@@ -2693,7 +2798,7 @@ const lessonEquationGraphIDs=new Map();
 let lessonEquationQueue=Promise.resolve();
 function lessonGraphMessage(message){
  let notice=$('lesson-graph-notice');if(!notice){notice=document.createElement('p');notice.id='lesson-graph-notice';notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');notice.style.cssText='margin:0;padding:7px 10px;background:#e5f5ef;color:#173c4c;font:14px Arial,sans-serif;flex:0 0 auto';$('calculator-dialog').querySelector('.calculator-frame-wrap').before(notice);}
- notice.textContent=message;
+ notice.textContent=message;notice.hidden=false;
 }
 window.graphClassroomEquation=sendLessonEquationToGraph;
 function sendLessonEquationToGraph(target){
@@ -2703,9 +2808,9 @@ function sendLessonEquationToGraph(target){
  lessonGraphMessage('Opening Desmos…');
  lessonEquationQueue=lessonEquationQueue.catch(()=>{}).then(async()=>{
   try{
-   await graphLessonEquations(equation);
+   const point=await graphLessonEquations(equation);
    target.classList.add('lesson-equation-graphed');
-   lessonGraphMessage('Added: '+equation+' · Click another equation to compare.');
+   if(!point)lessonGraphMessage('Added: '+equation+' · Click another equation to compare.');
   }catch(e){lessonGraphMessage('Could not add the equation. Try clicking it again.');openLessonGraphReview(target);}
  });
  return lessonEquationQueue;
@@ -4900,7 +5005,8 @@ function positionCalculator(){
  const size=width-reserved;
  $('calculator-dialog').style.left=(width-size)+'px';$('calculator-dialog').style.width=size+'px';
 }
-function openCalculator(kind,trigger){
+function openCalculator(kind,trigger,review=null){
+ setGraphEquationReview(review);
  $('calculator-dialog').setAttribute('data-pane3-calculator','');
  $('calculator-dialog').hidden=false;$('calculator-dialog').style.removeProperty('display');if($('restore-minimized-calculator'))$('restore-minimized-calculator').hidden=true;
  if(document.body.classList.contains('writing-board-docked'))closeWritingBoard();
@@ -4984,7 +5090,10 @@ function calculatorRestoreButton(){
  return button;
 }
 function placeCalculatorInPane3(panel){
- const layer=pane3ToolLayer();
+ const pair=equationGraphPlacement();
+ const layer=pair?document.body:pane3ToolLayer();
+ if(!pair&&panel.hasAttribute('data-equation-side'))panel.style.removeProperty('z-index');
+ panel.toggleAttribute('data-equation-side',Boolean(pair));
  if(panel.parentElement!==layer){
   if(typeof layer.moveBefore==='function'&&panel.isConnected)layer.moveBefore(panel,null);
   else layer.appendChild(panel);
@@ -4992,8 +5101,10 @@ function placeCalculatorInPane3(panel){
  panel.dataset.freePosition='true';
  panel.dataset.popoutPlacement='pane3';
  panel.dataset.paneDefaultApplied='true';
+ const side=pair&&{position:'fixed',inset:pair.top+'px auto auto '+pair.left+'px',
+  width:pair.width+'px',height:pair.height+'px','max-width':'none','max-height':'none','z-index':'2147483646'};
  const values={position:'absolute',inset:'0',width:'100%',height:'100%','max-width':'100%','max-height':'100%',
-  'min-width':'0','min-height':'0',margin:'0',transform:'none','box-sizing':'border-box'};
+  'min-width':'0','min-height':'0',margin:'0',transform:'none','box-sizing':'border-box',...side};
  for(const [name,value] of Object.entries(values)){
   if(panel.style.getPropertyValue(name)!==value||panel.style.getPropertyPriority(name)!=='important')panel.style.setProperty(name,value,'important');
  }
@@ -5022,6 +5133,8 @@ function openCalculatorPopout(){
 function minimizeInlineCalculator(){
  if(!calculatorOpen)return;
  const panel=$('calculator-dialog');panel.hidden=true;panel.style.setProperty('display','none','important');
+ graphEquationReview?.removeAttribute('data-equation-graph-paired');
+ if(graphEquationReview?.hasAttribute('data-equation-maximized'))graphEquationReview.style.setProperty('--equation-preview-width',maximizedPreviewWidth()+'px');
  document.body.classList.remove('calculator-docked','calculator-screen-expanded','calculator-pane-popout');
  calculatorRestoreButton().hidden=false;syncToolPane3();syncWebToolsDock();
 }
@@ -5094,6 +5207,9 @@ window.addEventListener('pointermove',event=>{
 },true);
 
 function closeCalculator(){
+ const review=graphEquationReview;
+ setGraphEquationReview(null);
+ if(review?.hasAttribute('data-equation-maximized'))review.style.setProperty('--equation-preview-width',maximizedPreviewWidth()+'px');
  const panel=$('calculator-dialog');panel.hidden=false;panel.style.removeProperty('display');const restore=$('restore-minimized-calculator');if(restore)restore.hidden=true;
  if(!calculatorOpen)return;document.body.classList.remove('calculator-pane-popout');calculatorOpen=false;document.body.classList.remove('desmos-full-graph');document.documentElement.style.removeProperty('--calculator-third-left');document.body.classList.remove('calculator-screen-expanded');document.body.classList.remove('calculator-docked');$('calculator-dialog').classList.remove('calculator-expanded');$('calculator-dialog').close();syncToolPane3();
  if(!materialsExpanded)document.body.classList.remove('materials-overlay-open');
