@@ -2469,86 +2469,39 @@ html body #read-aloud-panel > label{display:none!important}
 function close(){clearTimeout(teacherSettingsTimer);dialog.close();toggle.setAttribute('aria-expanded','false');}
 const teacherSettingsUrl='https://ygjgqwyucumsaiuogebd.supabase.co/functions/v1/accessim-owner-settings';
 let teacherSettingsTimer;
+
 function settingsHeader(label){
   dialog.replaceChildren();
-  const header=document.createElement('header'),title=document.createElement('span'),button=document.createElement('button');
+  const header=document.createElement('header'),title=document.createElement('span'),cancel=document.createElement('button');
   title.textContent=label;
-  button.type='button';
-  button.textContent='×';
-  button.setAttribute('aria-label','Close settings');
-  button.onclick=close;
-  header.append(title,button);
+  cancel.type='button';
+  cancel.textContent='×';
+  cancel.setAttribute('aria-label','Close settings');
+  cancel.onclick=close;
+  header.append(title,cancel);
   dialog.append(header);
 }
-async function teacherSettingsRequest(body){
-  const response=await fetch(teacherSettingsUrl,{
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify(body),
-    cache:'no-store'
-  });
-  const result=await response.json();
-  if(!response.ok)throw new Error(result.message||'Teacher sign-in is temporarily unavailable.');
-  return result;
-}
-function teacherCredential(value){
-  if(/^\d{6,10}$/.test(value))return value;
-  try{
-    const link=new URL(value);
-    if(link.origin===new URL(teacherSettingsUrl).origin&&link.pathname==='/auth/v1/verify'){
-      const token=link.searchParams.get('token')||'';
-      if(/^[a-f0-9]{56,128}$/.test(token))return token;
-    }
-  }catch{}
-  throw new Error('Paste the full sign-in link or enter the code from your email.');
-}
-const teacherDeviceKey='accessim-teacher-pin-device-v1';
-function readTeacherDevice(){
-  try{return localStorage.getItem(teacherDeviceKey)||'';}catch{return '';}
-}
-function teacherPinField(field,label,acceptExisting=false){
-  field.className='classroom-setting-field';
-  field.textContent=label;
-  const input=document.createElement('input');
-  input.type='password';
-  input.inputMode='numeric';
-  input.autocomplete='off';
-  input.pattern=acceptExisting?'[0-9]{5}|[0-9]{8}':'[0-9]{5}';
-  input.maxLength=acceptExisting?8:5;
-  input.className='classroom-teacher-sign-in-input';
-  field.append(input);
-  return input;
-}
-function unlockTeacherSettings(result){
-  let notice='';
-  if(result.device){
-    try{
-      localStorage.setItem(teacherDeviceKey,result.device);
-      notice='PIN saved in this browser.';
-    }catch{notice='This browser could not remember the PIN. You can still use email.';}
-  }else if(result.pinSetupFailed){
-    notice='The PIN could not be saved. You are signed in by email.';
-  }
-  build();
-  if(notice){
-    const status=document.createElement('p');
-    status.setAttribute('role','status');
-    status.textContent=notice;
-    dialog.querySelector('header').after(status);
-  }
-  teacherSettingsTimer=setTimeout(close,5*60*1000);
-}
-function showTeacherPin(device){
+
+function openSettings(){
+  if(dialog.open)return;
+  clearTimeout(teacherSettingsTimer);
   settingsHeader('Teacher Settings');
-  const form=document.createElement('form'),field=document.createElement('label');
-  const pin=teacherPinField(field,'Settings PIN',true);
+
+  const form=document.createElement('form'),field=document.createElement('label'),pin=document.createElement('input');
+  field.className='classroom-setting-field';
+  field.textContent='5-digit Settings PIN';
+  pin.type='password';
+  pin.autocomplete='off';
+  pin.inputMode='numeric';
+  pin.pattern='[0-9]{5}';
+  pin.maxLength=5;
   pin.required=true;
-  const submit=document.createElement('button'),email=document.createElement('button'),status=document.createElement('p');
+  pin.className='classroom-teacher-sign-in-input';
+  field.append(pin);
+
+  const submit=document.createElement('button'),status=document.createElement('p');
   submit.type='submit';
   submit.textContent='Unlock Settings';
-  email.type='button';
-  email.textContent='Use email instead';
-  email.onclick=showTeacherEmail;
   status.setAttribute('role','status');
   const active=()=>dialog.open&&form.isConnected;
   form.onsubmit=async event=>{
@@ -2557,95 +2510,27 @@ function showTeacherPin(device){
     submit.disabled=true;
     status.textContent='Checking…';
     try{
-      const result=await teacherSettingsRequest({action:'verify-pin',device,pin:pin.value});
-      if(result.authorized!==true)throw new Error('Teacher sign-in could not be verified.');
-      if(active())unlockTeacherSettings(result);
-    }catch(error){
-      if(active())status.textContent=error.message;
+      const response=await fetch(teacherSettingsUrl,{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'verify-pin',pin:pin.value}),
+        cache:'no-store'
+      });
+      const result=await response.json();
+      if(!active())return;
+      if(!response.ok||result.authorized!==true){
+        status.textContent=result.message||'Settings are temporarily unavailable.';
+        return;
+      }
+      build();
+      teacherSettingsTimer=setTimeout(close,5*60*1000);
+    }catch{
+      if(active())status.textContent='Settings are temporarily unavailable.';
     }finally{submit.disabled=false;}
   };
-  form.append(field,submit,email,status);
+
+  form.append(field,submit,status);
   dialog.append(form);
-}
-function showTeacherEmail(){
-  settingsHeader('Teacher Settings');
-  const description=document.createElement('p');
-  description.textContent='Settings are available to the site owner.';
-  const form=document.createElement('form'),field=document.createElement('label'),input=document.createElement('input');
-  field.className='classroom-setting-field';
-  field.textContent='Sign-in link or code';
-  input.type='password';
-  input.className='classroom-teacher-sign-in-input';
-  input.autocomplete='one-time-code';
-  input.required=true;
-  field.append(input);
-  const setup=document.createElement('details'),summary=document.createElement('summary');
-  summary.textContent=readTeacherDevice()?'Change PIN on this browser':'Set a PIN on this browser';
-  const pinField=document.createElement('label'),confirmationField=document.createElement('label');
-  const pin=teacherPinField(pinField,'New 5-digit PIN');
-  const confirmation=teacherPinField(confirmationField,'Confirm 5-digit PIN');
-  setup.append(summary,pinField,confirmationField);
-  setup.ontoggle=()=>{
-    pin.disabled=!setup.open;
-    confirmation.disabled=!setup.open;
-    pin.required=setup.open;
-    confirmation.required=setup.open;
-  };
-  setup.ontoggle();
-  const send=document.createElement('button'),submit=document.createElement('button'),status=document.createElement('p');
-  send.type='button';
-  send.textContent='Email sign-in link';
-  submit.type='submit';
-  submit.textContent='Unlock Settings';
-  status.setAttribute('role','status');
-  const active=()=>dialog.open&&form.isConnected;
-  const setBusy=busy=>{send.disabled=busy;submit.disabled=busy;};
-  send.onclick=async()=>{
-    setBusy(true);
-    status.textContent='Sending…';
-    try{
-      await teacherSettingsRequest({action:'send'});
-      if(active()){
-        status.textContent='In your email, copy the sign-in link and paste it here without opening it. If you receive a code, enter it here.';
-        input.focus();
-      }
-    }catch(error){
-      if(active())status.textContent=error.message;
-    }finally{setBusy(false);}
-  };
-  form.onsubmit=async event=>{
-    event.preventDefault();
-    if(submit.disabled)return;
-    if(setup.open&&pin.value!==confirmation.value){
-      status.textContent='The PINs do not match.';
-      confirmation.focus();
-      return;
-    }
-    setBusy(true);
-    status.textContent='Checking…';
-    try{
-      const credential=teacherCredential(input.value.trim());
-      const request={action:'verify',credential};
-      if(setup.open){
-        request.new_pin=pin.value;
-        request.device=readTeacherDevice();
-      }
-      const result=await teacherSettingsRequest(request);
-      if(result.authorized!==true)throw new Error('Teacher sign-in could not be verified.');
-      if(active())unlockTeacherSettings(result);
-    }catch(error){
-      if(active())status.textContent=error.message;
-    }finally{setBusy(false);}
-  };
-  form.append(send,field,setup,submit,status);
-  dialog.append(description,form);
-}
-function openSettings(){
-  if(dialog.open)return;
-  clearTimeout(teacherSettingsTimer);
-  const device=readTeacherDevice();
-  if(device)showTeacherPin(device);
-  else showTeacherEmail();
   dialog.showModal();
   toggle.setAttribute('aria-expanded','true');
 }
