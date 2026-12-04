@@ -4315,4 +4315,30 @@ html body.materials-overlay-open main.shell > #learning-header {
   });
 })();
 </script>
+<style id="classroom-zoom-objective">
+html:fullscreen body main.shell > #learning-header,
+html body.workspace-window[data-lesson-display="full"] main.shell > #learning-header,
+html.nexus-touch-zoom body[data-lesson-display="full"] main.shell > #learning-header,
+html body.materials-overlay-open main.shell > #learning-header {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 2100 !important;
+}
+html:fullscreen body[data-lesson-display="lesson"] #learning-header .header-objective-copy {
+  display: grid !important;
+}
+</style>
+<script id="restore-objective-on-classroom-fullscreen">
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement !== document.documentElement) return;
+  requestAnimationFrame(() => {
+    if (document.fullscreenElement !== document.documentElement) return;
+    const header = document.getElementById('learning-header');
+    if (header) header.scrollTop = 0;
+    const page = document.scrollingElement;
+    if (page) page.scrollTop = 0;
+    window.dispatchEvent(new Event('resize'));
+  });
+});
+</script>
 </body></html>
