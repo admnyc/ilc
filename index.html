@@ -2506,15 +2506,15 @@ const teacherDeviceKey='accessim-teacher-pin-device-v1';
 function readTeacherDevice(){
   try{return localStorage.getItem(teacherDeviceKey)||'';}catch{return '';}
 }
-function teacherPinField(field,label){
+function teacherPinField(field,label,acceptExisting=false){
   field.className='classroom-setting-field';
   field.textContent=label;
   const input=document.createElement('input');
   input.type='password';
   input.inputMode='numeric';
   input.autocomplete='off';
-  input.pattern='[0-9]{8}';
-  input.maxLength=8;
+  input.pattern=acceptExisting?'[0-9]{5}|[0-9]{8}':'[0-9]{5}';
+  input.maxLength=acceptExisting?8:5;
   input.className='classroom-teacher-sign-in-input';
   field.append(input);
   return input;
@@ -2541,7 +2541,7 @@ function unlockTeacherSettings(result){
 function showTeacherPin(device){
   settingsHeader('Teacher Settings');
   const form=document.createElement('form'),field=document.createElement('label');
-  const pin=teacherPinField(field,'8-digit Settings PIN');
+  const pin=teacherPinField(field,'Settings PIN',true);
   pin.required=true;
   const submit=document.createElement('button'),email=document.createElement('button'),status=document.createElement('p');
   submit.type='submit';
@@ -2582,8 +2582,8 @@ function showTeacherEmail(){
   const setup=document.createElement('details'),summary=document.createElement('summary');
   summary.textContent=readTeacherDevice()?'Change PIN on this browser':'Set a PIN on this browser';
   const pinField=document.createElement('label'),confirmationField=document.createElement('label');
-  const pin=teacherPinField(pinField,'New 8-digit PIN');
-  const confirmation=teacherPinField(confirmationField,'Confirm 8-digit PIN');
+  const pin=teacherPinField(pinField,'New 5-digit PIN');
+  const confirmation=teacherPinField(confirmationField,'Confirm 5-digit PIN');
   setup.append(summary,pinField,confirmationField);
   setup.ontoggle=()=>{
     pin.disabled=!setup.open;
