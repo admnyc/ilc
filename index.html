@@ -2461,11 +2461,144 @@ html body dialog#classroom-settings-panel .classroom-setting-field{position:stat
 html body dialog#classroom-settings-panel select{position:static!important;display:block!important;width:100%!important;min-width:0!important;height:38px!important;margin:4px 0 0!important;padding:5px!important;border:1px solid #9dbdb2!important;border-radius:5px!important;background:white!important;color:#043353!important;-webkit-text-fill-color:#043353!important;font:15px Arial!important;box-sizing:border-box!important}
 html body dialog#classroom-settings-panel button{position:static!important;display:block!important;width:100%!important;height:auto!important;min-height:36px!important;padding:7px 9px!important;margin:7px 0!important;border:1px solid #9dbdb2!important;border-radius:5px!important;background:#e1f5ef!important;color:#043353!important;-webkit-text-fill-color:#043353!important;font:700 15px Arial!important;cursor:pointer}
 html body dialog#classroom-settings-panel header button{width:34px!important;min-height:30px!important;margin:0!important;padding:2px!important;font-size:22px!important}
+#classroom-settings-panel .classroom-settings-pin-input{display:block;width:100%;min-height:44px;margin-top:4px;padding:6px 8px;box-sizing:border-box;font:16px Arial;border:1px solid #9dbdb2;border-radius:5px;background:white;color:#043353}
 </style>
 <script id="unified-classroom-settings-script">
 (()=>{const rail=document.getElementById('presentation-toolbar');if(!rail)return;const toggle=document.createElement('button');toggle.id='classroom-settings-toggle';toggle.type='button';toggle.textContent='⚙';toggle.title='Settings';toggle.setAttribute('aria-label','Settings');toggle.setAttribute('aria-expanded','false');rail.prepend(toggle);const dialog=document.createElement('dialog');dialog.id='classroom-settings-panel';dialog.setAttribute('aria-label','Classroom settings');document.body.append(dialog);
 function close(){dialog.close();toggle.setAttribute('aria-expanded','false');}
-function build(){dialog.replaceChildren();const header=document.createElement('header'),title=document.createElement('span'),x=document.createElement('button');title.textContent='Settings';x.type='button';x.textContent='×';x.setAttribute('aria-label','Close settings');x.onclick=close;header.append(title,x);dialog.append(header);window.installNexusModeSettings?.(dialog);window.installNexusDisplaySettings?.(dialog);{const field=document.createElement('label');field.className='classroom-setting-field';const check=document.createElement('input');check.type='checkbox';check.checked=window.getNexusAutomaticAnnouncements?.()!==false;check.onchange=()=>window.setNexusAutomaticAnnouncements?.(check.checked);field.append(check,document.createTextNode(' Automatic spoken announcements'));dialog.append(field);const morningField=document.createElement('label');morningField.className='classroom-setting-field';const morningCheck=document.createElement('input');morningCheck.type='checkbox';morningCheck.checked=window.getNexusMorningAnnouncements?.()===true;morningCheck.onchange=()=>window.setNexusMorningAnnouncements?.(morningCheck.checked);morningField.append(morningCheck,document.createTextNode(' Morning countdown announcements (30, 15, 10, 5, 2 min)'));dialog.append(morningField);window.installNexusClockSettings?.(dialog);const test=document.createElement('select');test.setAttribute('aria-label','Test announcement');for(const label of ['Lesson Overview','Activity','Synthesis','Application','Lesson Closure','Passing time.','Assessment Overview. Read the directions and begin working.','Independent Assessment. Work independently.','Continue Assessment and Review. Check your reasoning.','Final Review and Submission. Five minutes remaining.',...[30,15,10,5,2].map(n=>'First period begins in '+n+' minutes.')])test.add(new Option(label,label));const play=document.createElement('button');play.type='button';play.textContent='Test announcement';play.onclick=()=>window.testNexusAnnouncement?.(test.value);dialog.append(test,play);window.installNexusChimeSettings?.(dialog);window.installNexusAnnouncementEditor?.(dialog);}const tickerField=document.createElement('label');tickerField.className='classroom-setting-field';const tickerCheck=document.createElement('input');tickerCheck.type='checkbox';tickerCheck.checked=document.documentElement.dataset.headlinesHidden!=='true';tickerCheck.onchange=()=>{document.documentElement.dataset.headlinesHidden=String(!tickerCheck.checked);try{localStorage.setItem('k478-headlines-hidden',String(!tickerCheck.checked));}catch(e){}};tickerField.classList.add('headline-master-option');tickerField.append(tickerCheck,document.createTextNode(' Show Headlines'));dialog.append(tickerField);{const field=document.createElement('label');field.className='classroom-setting-field';field.textContent='Learning prompt text font';const picker=document.createElement('select');for(const [value,label] of [["courier", "Courier New"], ["bookantiqua", "Book Antiqua"], ["arialnovacond", "Arial Nova Cond Light"], ["seaforddisplay", "Seaford Display"], ["seaford", "Seaford"], ["david", "David"], ["timesnewroman", "Times New Roman"], ["aptosnarrow", "Aptos Narrow"], ["arial", "Arial Bold"], ["verdana", "Verdana"], ["tahoma", "Tahoma"]])picker.add(new Option(label,value));picker.value=window.getNexusPromptFont?.()||'arialnovacond';picker.onchange=()=>window.setNexusPromptFont?.(picker.value);field.append(picker);dialog.insertBefore(field,tickerField);}window.installLessonHeaderSettings?.(dialog);window.installHeadlineCategoryOptions?.(dialog,tickerField);
+const settingsPinKey='classroom-settings-pin-v1';
+function settingsPinRecord(){
+  const value=localStorage.getItem(settingsPinKey);
+  return value===null ? null : JSON.parse(value);
+}
+async function settingsPinDigest(pin,salt){
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},key,256);
+  return Array.from(new Uint8Array(bits),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+function settingsHeader(label){
+  dialog.replaceChildren();
+  const header=document.createElement('header'),title=document.createElement('span'),button=document.createElement('button');
+  title.textContent=label;
+  button.type='button';
+  button.textContent='×';
+  button.setAttribute('aria-label','Close settings');
+  button.onclick=close;
+  header.append(title,button);
+  dialog.append(header);
+}
+function settingsPinButton(label,action){
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=label;
+  button.onclick=action;
+  return button;
+}
+function showSettingsPin(mode,record){
+  const unlocking=mode==='unlock';
+  settingsHeader(unlocking?'Unlock Settings':record?'Change Settings PIN':'Set Settings PIN');
+  const form=document.createElement('form');
+  function field(label){
+    const wrapper=document.createElement('label'),input=document.createElement('input');
+    wrapper.className='classroom-setting-field';
+    wrapper.textContent=label;
+    input.className='classroom-settings-pin-input';
+    input.type='password';
+    input.inputMode='numeric';
+    input.autocomplete=unlocking?'off':'new-password';
+    input.pattern='[0-9]{4,8}';
+    input.minLength=4;
+    input.maxLength=8;
+    input.required=true;
+    wrapper.append(input);
+    form.append(wrapper);
+    return input;
+  }
+  const pin=field(unlocking?'Enter PIN':'New PIN (4–8 digits)');
+  const confirmation=unlocking?null:field('Confirm PIN');
+  const submit=document.createElement('button'),status=document.createElement('p');
+  submit.type='submit';
+  submit.textContent=unlocking?'Unlock':'Save PIN';
+  status.setAttribute('role','status');
+  form.append(submit,status);
+  const active=()=>dialog.open&&form.isConnected;
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(submit.disabled)return;
+    status.textContent='';
+    const value=pin.value;
+    if(confirmation&&value!==confirmation.value){
+      status.textContent='The PINs do not match.';
+      confirmation.focus();
+      return;
+    }
+    submit.disabled=true;
+    try{
+      if(unlocking){
+        const hash=await settingsPinDigest(value,new Uint8Array(record.salt));
+        if(!active())return;
+        if(hash!==record.hash){
+          status.textContent='Incorrect PIN. Try again.';
+          pin.select();
+          return;
+        }
+        const current=settingsPinRecord();
+        if(current?.hash!==record.hash){
+          close();
+          return;
+        }
+      }else{
+        const salt=crypto.getRandomValues(new Uint8Array(16));
+        const hash=await settingsPinDigest(value,salt);
+        if(!active())return;
+        localStorage.setItem(settingsPinKey,JSON.stringify({salt:Array.from(salt),hash}));
+      }
+      build();
+    }catch{
+      if(active())status.textContent='Could not use the Settings PIN in this browser.';
+    }finally{
+      submit.disabled=false;
+    }
+  };
+  if(!unlocking){
+    form.append(settingsPinButton('Back to Settings',build));
+    if(record)form.append(settingsPinButton('Remove PIN',()=>{
+      if(!window.confirm('Remove the Settings PIN from this browser?'))return;
+      try{
+        localStorage.removeItem(settingsPinKey);
+        build();
+      }catch{
+        status.textContent='Could not remove the Settings PIN.';
+      }
+    }));
+  }
+  dialog.append(form);
+  pin.focus();
+  return pin;
+}
+function addSettingsPinControl(){
+  try{
+    const record=settingsPinRecord();
+    dialog.append(settingsPinButton(record?'Manage Settings PIN':'Set Settings PIN',()=>showSettingsPin('setup',settingsPinRecord())));
+  }catch{}
+}
+function openSettings(){
+  let pin;
+  try{
+    const record=settingsPinRecord();
+    if(record)pin=showSettingsPin('unlock',record);
+    else build();
+  }catch{
+    settingsHeader('Settings unavailable');
+    const status=document.createElement('p');
+    status.textContent='This browser could not read the Settings PIN.';
+    dialog.append(status);
+  }
+  dialog.showModal();
+  pin?.focus();
+  toggle.setAttribute('aria-expanded','true');
+}
+function build(){settingsHeader('Settings');addSettingsPinControl();window.installNexusModeSettings?.(dialog);window.installNexusDisplaySettings?.(dialog);{const field=document.createElement('label');field.className='classroom-setting-field';const check=document.createElement('input');check.type='checkbox';check.checked=window.getNexusAutomaticAnnouncements?.()!==false;check.onchange=()=>window.setNexusAutomaticAnnouncements?.(check.checked);field.append(check,document.createTextNode(' Automatic spoken announcements'));dialog.append(field);const morningField=document.createElement('label');morningField.className='classroom-setting-field';const morningCheck=document.createElement('input');morningCheck.type='checkbox';morningCheck.checked=window.getNexusMorningAnnouncements?.()===true;morningCheck.onchange=()=>window.setNexusMorningAnnouncements?.(morningCheck.checked);morningField.append(morningCheck,document.createTextNode(' Morning countdown announcements (30, 15, 10, 5, 2 min)'));dialog.append(morningField);window.installNexusClockSettings?.(dialog);const test=document.createElement('select');test.setAttribute('aria-label','Test announcement');for(const label of ['Lesson Overview','Activity','Synthesis','Application','Lesson Closure','Passing time.','Assessment Overview. Read the directions and begin working.','Independent Assessment. Work independently.','Continue Assessment and Review. Check your reasoning.','Final Review and Submission. Five minutes remaining.',...[30,15,10,5,2].map(n=>'First period begins in '+n+' minutes.')])test.add(new Option(label,label));const play=document.createElement('button');play.type='button';play.textContent='Test announcement';play.onclick=()=>window.testNexusAnnouncement?.(test.value);dialog.append(test,play);window.installNexusChimeSettings?.(dialog);window.installNexusAnnouncementEditor?.(dialog);}const tickerField=document.createElement('label');tickerField.className='classroom-setting-field';const tickerCheck=document.createElement('input');tickerCheck.type='checkbox';tickerCheck.checked=document.documentElement.dataset.headlinesHidden!=='true';tickerCheck.onchange=()=>{document.documentElement.dataset.headlinesHidden=String(!tickerCheck.checked);try{localStorage.setItem('k478-headlines-hidden',String(!tickerCheck.checked));}catch(e){}};tickerField.classList.add('headline-master-option');tickerField.append(tickerCheck,document.createTextNode(' Show Headlines'));dialog.append(tickerField);{const field=document.createElement('label');field.className='classroom-setting-field';field.textContent='Learning prompt text font';const picker=document.createElement('select');for(const [value,label] of [["courier", "Courier New"], ["bookantiqua", "Book Antiqua"], ["arialnovacond", "Arial Nova Cond Light"], ["seaforddisplay", "Seaford Display"], ["seaford", "Seaford"], ["david", "David"], ["timesnewroman", "Times New Roman"], ["aptosnarrow", "Aptos Narrow"], ["arial", "Arial Bold"], ["verdana", "Verdana"], ["tahoma", "Tahoma"]])picker.add(new Option(label,value));picker.value=window.getNexusPromptFont?.()||'arialnovacond';picker.onchange=()=>window.setNexusPromptFont?.(picker.value);field.append(picker);dialog.insertBefore(field,tickerField);}window.installLessonHeaderSettings?.(dialog);window.installHeadlineCategoryOptions?.(dialog,tickerField);
 
 for(const [id,label]of [['lesson-font-picker','Font'],['lesson-size-picker','Text size'],['lesson-line-spacing','Line spacing'],['lesson-paragraph-spacing','Paragraph spacing'],['website-theme-picker','Website theme']]){let original=document.getElementById(id);if(!original&&id==='lesson-font-picker')original=document.querySelector('#rail-font-menu [data-popout-font-picker]');if(!original)continue;const field=document.createElement('label');field.className='classroom-setting-field';field.textContent=label;const select=document.createElement('select');select.setAttribute('aria-label',label);for(const option of original.options)select.add(new Option(option.text,option.value));select.value=original.value;select.onchange=()=>{original.value=select.value;original.dispatchEvent(new Event('change',{bubbles:true}));};field.append(select);dialog.append(field);}
 const readerPanel=document.getElementById('read-aloud-panel'),readerSource=readerPanel?.querySelector('select[aria-label="Speech source"]'),readerPass=readerPanel?.querySelector('input[aria-label="Reader passcode, not your ElevenLabs API key"]');if(readerSource){const field=document.createElement('label');field.className='classroom-setting-field';field.textContent='Speech source';const picker=document.createElement('select');picker.setAttribute('aria-label','Speech source');for(const option of readerSource.options)picker.add(new Option(option.textContent,option.value));picker.value=readerSource.value;field.append(picker);dialog.append(field);const passField=document.createElement('label');passField.className='classroom-setting-field';passField.textContent='Reader passcode';const password=document.createElement('input');password.type='password';password.autocomplete='off';password.placeholder='Your READER_ACCESS_CODE';password.setAttribute('aria-label','Reader passcode');password.value=readerPass?.value||'';password.oninput=()=>{if(readerPass){readerPass.value=password.value;readerPass.dispatchEvent(new Event('input',{bubbles:true}));}};passField.append(password);dialog.append(passField);const saveReaderCode=document.createElement('button');saveReaderCode.type='button';saveReaderCode.textContent='Save & check passcode';const saveReaderStatus=document.createElement('small');saveReaderStatus.setAttribute('role','status');passField.append(saveReaderCode,saveReaderStatus);const testVoice=document.createElement('button');testVoice.type='button';testVoice.textContent='Test ElevenLabs Voice';const testStatus=document.createElement('small');testStatus.setAttribute('role','status');testStatus.style.display='block';passField.append(testVoice,testStatus);testVoice.onclick=()=>window.testClassroomElevenLabs?.(testVoice,testStatus);password.addEventListener('input',()=>saveReaderStatus.textContent='');saveReaderCode.onclick=async()=>{saveReaderCode.disabled=true;saveReaderStatus.textContent='Checking…';try{await window.verifyClassroomReaderPasscode(password.value);password.value=readerPass.value;saveReaderStatus.textContent='Saved and verified until midnight (New York time).' ;}catch(e){saveReaderStatus.textContent=e.message||'Unable to check passcode.';}finally{saveReaderCode.disabled=false;}};password.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();saveReaderCode.click();}});
@@ -2473,7 +2606,7 @@ const originalVoice=readerPanel.querySelector('select[aria-label="ElevenLabs voi
 const speedOriginal=document.querySelector('#read-aloud-panel [data-speed]');if(speedOriginal){const field=document.createElement('label');field.className='classroom-setting-field';field.textContent='Reading speed';const select=document.createElement('select');select.setAttribute('aria-label','Reading speed');for(const option of speedOriginal.options)select.add(new Option(option.text,option.value));select.value=speedOriginal.value;select.onchange=()=>{speedOriginal.value=select.value;speedOriginal.dispatchEvent(new Event('change',{bubbles:true}));};field.append(select);dialog.append(field);}
 const readerButton=document.createElement('button');readerButton.type='button';readerButton.textContent='🗣 Reading & highlighting';readerButton.onclick=()=>{close();window.openClassroomReadingOptions?.();};dialog.append(readerButton);
 for(const [id,label]of [['phase-chime-toggle','🔔 Phase sounds & voice'],['classroom-backup-control','⛁ Backup / Restore']]){const original=document.getElementById(id);if(!original)continue;const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{close();original.click();};dialog.append(b);}}
-toggle.onclick=()=>{if(dialog.open){close();return;}build();dialog.showModal();toggle.setAttribute('aria-expanded','true');};dialog.addEventListener('close',()=>toggle.setAttribute('aria-expanded','false'));dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();});})();
+toggle.onclick=()=>{if(dialog.open){close();return;}openSettings();};dialog.addEventListener('close',()=>{if(!dialog.open){dialog.replaceChildren();toggle.setAttribute('aria-expanded','false');}});dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();});})();
 </script>
 
 <style id="read-aloud-style">#open-read-aloud{width:40px;height:44px;border:1px solid #6ccfbd;border-radius:6px;background:#e1f5ef;color:#043353;font-size:24px;cursor:pointer}#read-aloud-panel{position:fixed;right:64px;top:60px;width:min(310px,calc(100vw - 80px));max-height:85vh;overflow:auto;background:#fcfefd;border:2px solid #135e68;border-radius:9px;padding:12px;box-shadow:0 8px 26px #0003;z-index:2147483644;color:#043353;font:16px Arial}#read-aloud-panel[hidden]{display:none!important}#read-aloud-panel header{display:flex;align-items:center;justify-content:space-between;font-weight:700;margin-bottom:8px}#read-aloud-panel button{padding:7px 9px;margin:3px;border:1px solid #9dbdb2;border-radius:5px;background:#e1f5ef;color:#043353;font:700 14px Arial;cursor:pointer}#read-aloud-panel .read-options{display:flex;flex-wrap:wrap}#read-aloud-panel label{display:block;margin:8px 0}#read-aloud-panel [role=status]{font:13px/1.4 Arial}</style>
