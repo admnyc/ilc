@@ -4279,4 +4279,40 @@ const marker=document.createComment('lesson only progress original position');le
 function apply(next){mode=next;body.dataset.lessonDisplay=mode;if(mode==='lesson'&&!moved){bar.before(marker);controls.after(bar);moved=true;}else if(mode==='full'&&moved){if(marker.parentNode)marker.replaceWith(bar);moved=false;}try{localStorage.setItem(key,mode);}catch(e){}measure();window.dispatchEvent(new Event('resize'));}
 window.installNexusDisplaySettings=dialog=>{const field=document.createElement('label');field.className='classroom-setting-field';field.textContent='Display mode';const select=document.createElement('select');select.add(new Option('Full classroom view','full'));select.add(new Option('Lesson only mode','lesson'));select.value=mode;select.onchange=()=>apply(select.value);field.append(select);dialog.append(field);};window.addEventListener('resize',measure);if(window.ResizeObserver)new ResizeObserver(measure).observe(header);apply(mode);
 })();
-</script></body></html>
+</script><style id="expanded-material-top-objective">
+html body.materials-overlay-open main.shell > #announcement-bar#announcement-bar {
+  display: none !important;
+}
+html body.materials-overlay-open main.shell > #learning-header {
+  order: -3 !important;
+}
+</style>
+<script id="expanded-material-embedded-fullscreen">
+(() => {
+  if (window.self === window.top || !document.fullscreenEnabled) return;
+  const root = document.documentElement;
+  const isExpanded = () => document.body.classList.contains('materials-overlay-open');
+  let expanded = isExpanded();
+  let ownsFullscreen = false;
+  new MutationObserver(() => {
+    const next = isExpanded();
+    if (next === expanded) return;
+    expanded = next;
+    if (expanded && !document.fullscreenElement) {
+      root.requestFullscreen().then(() => {
+        if (document.fullscreenElement !== root) return;
+        ownsFullscreen = true;
+        if (!expanded) document.exitFullscreen().catch(() => {});
+      }).catch(() => {});
+    } else if (!expanded && ownsFullscreen && document.fullscreenElement === root) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('fullscreenchange', () => {
+    if (document.fullscreenElement || !ownsFullscreen) return;
+    ownsFullscreen = false;
+    if (expanded) document.getElementById('close-material-overlay')?.click();
+  });
+})();
+</script>
+</body></html>
