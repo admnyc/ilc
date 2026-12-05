@@ -280,6 +280,44 @@
     html body #spectrum-news-column-two:is([data-nexus-focus-window],[data-lesson-popout-expanded])>.lesson-popout-titlebar {
       flex-wrap:wrap!important;
     }
+    html {
+      --clock-paper:var(--site-tint,#edf6f1);
+      --clock-surface:var(--site-surface,#fff);
+      --clock-ink:var(--site-ink,#1a1a2e);
+      --clock-accent:var(--site-accent,#248675);
+      --clock-border:var(--site-border,#bad2c7);
+    }
+    html body #face-clock-dialog#face-clock-dialog {
+      --popout-paper:var(--clock-paper);
+      --popout-ink:var(--clock-ink);
+      border-color:var(--clock-border)!important;
+    }
+    html body #face-clock-dialog#face-clock-dialog > .face-clock-header.face-clock-header button,
+    html body #face-clock-dialog#face-clock-dialog[open] > .floating-resize-grip {
+      background:var(--clock-surface)!important;
+      color:var(--clock-ink)!important;
+      border-color:var(--clock-border)!important;
+    }
+    html body #face-clock-dialog .nexus-focus-toggle[aria-pressed="true"] {
+      outline-color:var(--clock-accent);
+    }
+    #face-clock-dialog .face-clock-svg > circle:first-child {
+      fill:var(--clock-surface);
+      stroke:var(--clock-accent);
+    }
+    #face-clock-dialog .face-clock-svg > line {stroke:var(--clock-ink)}
+    #face-clock-dialog .face-clock-svg > text {fill:var(--clock-ink)}
+    #face-clock-dialog .face-clock-svg > #face-second-hand {stroke:var(--clock-accent)}
+    #face-clock-dialog .face-clock-svg > circle:last-child {fill:var(--clock-accent)}
+    #face-clock-dialog .face-clock-flow {
+      background:var(--clock-surface);
+      border-color:var(--clock-border);
+    }
+    #face-clock-dialog :is(.face-clock-zone,#face-clock-flow-period,#face-clock-flow-remaining) {
+      color:var(--clock-ink);
+    }
+    #face-clock-dialog .face-clock-flow-track {background:var(--clock-paper)}
+    #face-clock-dialog #face-clock-flow-progress {background:var(--clock-accent)}
     html body #face-clock-dialog#face-clock-dialog > .face-clock-header.face-clock-header {
       --clock-button-size:38px;
       justify-content:flex-end!important;align-items:center!important;flex-wrap:wrap!important;
