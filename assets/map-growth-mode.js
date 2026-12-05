@@ -44,12 +44,16 @@
           <p class="map-growth-source">Dates from the <a href="https://www.nwea.org/uploads/NYC_MAPAdminOpsGuide-AOG_NWEA_Guide.pdf#page=7" target="_blank" rel="noopener">NYCPS MAP Growth guide ↗</a></p>
         </div>
         <div id="map-growth-session" role="tabpanel" aria-labelledby="map-growth-session-tab" hidden>
-          <div class="map-growth-session-fields">
+          <form class="map-growth-session-fields">
             <label>Period <input type="text" name="period" placeholder="Period 4" autocomplete="off"></label>
             <label>Course <input type="text" name="course" autocomplete="off"></label>
             <label>Username / Session name <input type="text" name="session-name" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
             <label>Session password <input type="text" name="session-password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-          </div>
+            <div class="map-growth-session-actions">
+              <button type="submit">Save Session Details</button>
+              <span role="status"></span>
+            </div>
+          </form>
         </div>
       </section>
     </div>
@@ -66,7 +70,33 @@
   });
 
   const tabs = [...page.querySelectorAll('[role="tab"]')];
-  const course = page.querySelector('input[name="course"]');
+  const form = page.querySelector('.map-growth-session-fields');
+  const inputs = [...form.querySelectorAll('input')];
+  const course = form.elements.namedItem('course');
+  const status = form.querySelector('[role="status"]');
+  const storageKey = 'nexus-map-growth-session-details-v1';
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+    for (const input of inputs) {
+      if (typeof saved?.[input.name] === 'string') input.value = saved[input.name];
+    }
+    if (typeof saved?.course === 'string') course.dataset.edited = 'true';
+  } catch {}
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    try {
+      const values = Object.fromEntries(inputs.map(input => [input.name, input.value]));
+      localStorage.setItem(storageKey, JSON.stringify(values));
+      course.dataset.edited = 'true';
+      status.textContent = 'Saved in this browser.';
+    } catch {
+      status.textContent = 'Could not save in this browser.';
+    }
+  });
+  form.addEventListener('input', () => { status.textContent = ''; });
+
   function selectTab(selected) {
     for (const tab of tabs) {
       const active = tab === selected;

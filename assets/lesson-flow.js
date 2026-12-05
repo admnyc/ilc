@@ -428,7 +428,7 @@ function isPDFCooldownURL(value){
 }
 function removePDFCooldowns(records){if(records&&typeof records==='object'){for(const row of Object.values(records)){if(row&&typeof row==='object'&&isPDFCooldownURL(row.cooldown))delete row.cooldown;}}return records;}
 function isAccessIMURL(value){try{return ['accessim.org','www.accessim.org'].includes(new URL(value).hostname);}catch(e){return false;}}
-function settings(){const base={...(AUTO_SETTINGS[key()]||{})};for(const layer of [currentOverrides()[key()]||{},personalSettings[key()]||{}]){for(const [field,value]of Object.entries(layer)){if(source==='ilc'&&((field==='summary'&&isAccessIMURL(value))||field==='summarySource'))continue;if(typeof value==='string'&&value.trim()&&!(field==='cooldown'&&isPDFCooldownURL(value)))base[field]=value;}}if(isPDFCooldownURL(base.cooldown))delete base.cooldown;return base;}
+function settings(id=key()){const base={...(AUTO_SETTINGS[id]||{})};for(const layer of [currentOverrides()[id]||{},personalSettings[id]||{}]){for(const [field,value]of Object.entries(layer)){if(source==='ilc'&&((field==='summary'&&isAccessIMURL(value))||field==='summarySource'))continue;if(typeof value==='string'&&value.trim()&&!(field==='cooldown'&&isPDFCooldownURL(value)))base[field]=value;}}if(isPDFCooldownURL(base.cooldown))delete base.cooldown;return base;}
 function validURL(value){try{const u=new URL(value);return u.protocol==='https:'||u.protocol==='http:';}catch(e){return false;}}
 function option(value,text){const o=document.createElement('option');o.value=value;o.textContent=text;return o;}
 function courses(){$('course-select').textContent='';Object.keys(CATALOG).forEach(c=>$('course-select').appendChild(option(c,c)));units();}
@@ -442,12 +442,12 @@ function units(){
  lessons();
 }
 function lessons(){const u=CATALOG[$('course-select').value].find(u=>String(u.number)===$('unit-select').value);$('lesson-select').textContent='';u.lessons.forEach(l=>$('lesson-select').appendChild(option(l.number,l.number+'. '+l.title)));selectLesson();}
-function illustratedLessonKey(){
- return source==='ilc' ? ILC_PUBLIC_MAP[key()] || 'ILC|' + key() : key();
+function illustratedLessonKey(id=key()){
+ return source==='ilc' ? ILC_PUBLIC_MAP[id] || 'ILC|' + id : id;
 }
 
-function lessonFraming(){
- return window.NexusOverviewFraming?.[illustratedLessonKey()];
+function lessonFraming(id=key()){
+ return window.NexusOverviewFraming?.[illustratedLessonKey(id)];
 }
 
 function studentGoal(framing){
@@ -475,29 +475,32 @@ window.nexusWriteDay=(group,id,value)=>{
  try{localStorage.setItem(storageKey,JSON.stringify(record));classroomDayMemory.delete(group);return true;}
  catch(e){classroomDayMemory.set(group,record);return false;}
 };
-const objectiveDayKey=()=>source+'|'+key();
-function savedObjective(){
- const id=key();
+const objectiveDayKey=(id=key())=>source+'|'+id;
+function savedObjective(id=key()){
  return personalSettings[id]?.objective?.trim() || currentOverrides()[id]?.objective?.trim() || '';
 }
-function customObjective(){
- const today=window.nexusReadDay('objectives',objectiveDayKey());
- return typeof today==='string' ? today.trim() : savedObjective();
+function customObjective(id=key()){
+ const today=window.nexusReadDay('objectives',objectiveDayKey(id));
+ return typeof today==='string' ? today.trim() : savedObjective(id);
 }
 
-function lessonPerformance(){
- const framing=lessonFraming();
+function lessonPerformance(id=key()){
+ const framing=lessonFraming(id);
  return framing?.performance || (framing && studentGoal(framing).slice('I can '.length));
 }
 
 function lessonObjective(){
  if(classMode.mode==='map-growth'&&window.nexusMapGrowthObjective)return window.nexusMapGrowthObjective();
  if(classMode.mode==='edia'&&window.nexusEdiaObjective)return window.nexusEdiaObjective();
- const custom=customObjective();
+ return lessonObjectiveFor(key());
+}
+
+function lessonObjectiveFor(id){
+ const custom=customObjective(id);
  if(custom) return objectiveFromLearningGoal(custom);
- const performance=lessonPerformance();
+ const performance=lessonPerformance(id);
  return performance ? 'By the end of class, ' + performance
-  : objectiveFromLearningGoal(AUTO_SETTINGS[key()]?.objective);
+  : objectiveFromLearningGoal(AUTO_SETTINGS[id]?.objective);
 }
 
 window.nexusRefreshLessonObjective=()=>{
@@ -1174,15 +1177,22 @@ function suggestedEssentialQuestion(goal,title){
  if(/^learn about\s+/i.test(text))return 'How can we make sense of '+text.replace(/^learn about\s+/i,'')+'?';
  return 'How can we '+text+'?';
 }
+function lessonConceptualFocus(id,lessonTitle){
+ const framing=lessonFraming(id);
+ const published=AUTO_SETTINGS[id]?.objective;
+ return {
+  goal:framing ? studentGoal(framing) : published || 'No published learning goal is available for this lesson.',
+  question:framing?.question || suggestedEssentialQuestion(published,lessonTitle),
+  understanding:framing?.understanding
+   || UNIT_UNDERSTANDINGS[id.split('|').slice(0,2).join('|')]
+   || 'Mathematical representations and justified reasoning help us understand relationships and solve problems.'
+ };
+}
 function updateConceptualFocus(){
- const framing=lessonFraming();
- const published=AUTO_SETTINGS[key()]?.objective;
- $('published-learning-goal-text').textContent=framing ? studentGoal(framing)
-  : published || 'No published learning goal is available for this lesson.';
- $('essential-question-text').textContent=framing?.question || suggestedEssentialQuestion(published,selectedLesson?.title);
- $('enduring-understanding-text').textContent=framing?.understanding
-  || UNIT_UNDERSTANDINGS[$('course-select').value+'|'+$('unit-select').value]
-  || 'Mathematical representations and justified reasoning help us understand relationships and solve problems.';
+ const {goal,question,understanding}=lessonConceptualFocus(key(),selectedLesson?.title);
+ $('published-learning-goal-text').textContent=goal;
+ $('essential-question-text').textContent=question;
+ $('enduring-understanding-text').textContent=understanding;
 }
 
 const lessonHeaderIconsKey='nexus-lesson-header-icons';
@@ -1618,10 +1628,16 @@ const LESSON_STANDARD_CATEGORIES = NEXUS_LESSON_CATALOG.LESSON_STANDARD_CATEGORI
 function assessmentBell(){const parts=Object.fromEntries(partFmt.formatToParts(new Date()).map(p=>[p.type,p.value]));const seconds=+parts.hour*3600+ +parts.minute*60+ +parts.second;const day=parts.weekday;const current=state(day,seconds).current;const passing=schoolPassingTime(day,seconds);if(current)return {remaining:Math.max(0,current[2]*60-seconds),elapsed:seconds-current[1]*60,total:(current[2]-current[1])*60,status:'Assessment time remaining',phase:phases.findIndex(p=>seconds-current[1]*60<p[2]*60)};if(passing)return {remaining:passing.remaining,elapsed:2700,total:2700,status:'Passing time remaining',phase:3};const next=state(day,seconds).display;return {remaining:next?Math.max(0,next[1]*60-seconds):0,elapsed:0,total:2700,status:next?'Next period starts in':'No regular period',phase:0};}
 window.nexusModeAPI={dualCatalog:()=>CATALOG,dualStandards:(course,number,lesson)=>{const u=CATALOG[course]?.find(u=>String(u.number)===String(number));const codes=new Set();for(const l of u?.lessons||[]){if(lesson!==null&&String(l.number)!==String(lesson))continue;const k=[course,number,l.number].join('|');for(const c of LESSON_STANDARD_CATEGORIES[k]?.Addressing||LESSON_STANDARD_CODES[k]||[])codes.add(c);}return [...codes].sort();},bell:assessmentBell,get:()=>({...classMode}),elapsed:modeElapsed,change:(next)=>{if(next.mode!==undefined&&!availableLessonModes.has(next.mode))return;Object.assign(classMode,next);scaleModePhases();try{localStorage.setItem(modeKey,JSON.stringify(classMode));}catch(e){}update();window.dispatchEvent(new Event('nexus-mode-change'));},unit:()=>{const course=$('course-select').value,number=$('unit-select').value;const unit=CATALOG[course]?.find(u=>String(u.number)===number);const codes=new Set();for(const l of unit?.lessons||[]){const k=[course,number,l.number].join('|');const mapped=source==='ilc'?(ILC_PUBLIC_MAP[k]||k):k;for(const c of LESSON_STANDARD_CATEGORIES[mapped]?.Addressing||LESSON_STANDARD_CODES[mapped]||[])codes.add(c);}return {course,number,title:unit?.title||'',lessons:(unit?.lessons||[]).map(l=>({number:l.number,title:l.title})),codes:[...codes].sort()};}};
 window.addEventListener('storage',e=>{if(e.key===modeKey&&e.newValue){try{const saved=JSON.parse(e.newValue);if(!availableLessonModes.has(saved?.mode))return;classMode=saved;scaleModePhases();update();window.dispatchEvent(new Event('nexus-mode-change'));}catch(err){}}});
+function lessonContentKey(id){
+ return source==='ilc' ? ILC_PUBLIC_MAP[id] || id : id;
+}
+function lessonStandardsCategories(id){
+ const lessonKey=lessonContentKey(id);
+ return LESSON_STANDARD_CATEGORIES[lessonKey]||{Addressing:LESSON_STANDARD_CODES[lessonKey]||[]};
+}
 window.getCurrentLessonStandards=()=>{
  if(classMode.mode==='assessment'){const u=window.nexusModeAPI.unit();return {course:u.course+' · Unit '+u.number,categories:{Addressing:u.codes}};} 
- const lessonKey=source==='ilc'?(ILC_PUBLIC_MAP[key()]||key()):key();
- return {course:$('course-select')?.value||'Lesson',categories:LESSON_STANDARD_CATEGORIES[lessonKey]||{Addressing:LESSON_STANDARD_CODES[lessonKey]||[]}};
+ return {course:$('course-select')?.value||'Lesson',categories:lessonStandardsCategories(key())};
 };
 function updateObjectiveLabel(){
  const label=$('objective-label'),course=$('course-select')?.value;if(!label)return;
@@ -4575,12 +4591,11 @@ function openBrowserPopout(){
 $('open-browser').setAttribute('aria-controls','browser-tool-pane');
 $('open-browser').setAttribute('aria-expanded','false');
 $('open-browser').addEventListener('click',openBrowserPopout);
-function openOriginalTeacherGuide(){
- if(!selectedLesson)return;
- const pdf=TEACHER_GUIDE_PDF_MAP[key()];
- const saved=settings();
+function openOriginalTeacherGuide(lesson,id){
+ const pdf=TEACHER_GUIDE_PDF_MAP[id];
+ const saved=settings(id);
  // Preserve the lesson's exact section slug from the catalog URL; do not guess section letters.
- const lessonPage=selectedLesson.url||saved.lesson||AUTO_SETTINGS[key()]?.lesson||'';
+ const lessonPage=lesson.url||saved.lesson||AUTO_SETTINGS[id]?.lesson||'';
  let teacherPage='';
  try{const u=new URL(lessonPage);if(isAccessIMURL(u.href)){u.searchParams.set('a','teacher');u.pathname=u.pathname.replace(/\/$/,'')+'/preparation';teacherPage=u.href;}}catch(e){}
  const target=pdf||teacherPage||(isAccessIMURL(saved.preparation||'')?saved.preparation:'');
@@ -4642,7 +4657,7 @@ function printLessonPlan(){
  const heading=section('Heading');
  const names=make('div','',heading);names.className='nexus-print-fields';
  let controls=make('div','',heading);controls.className='nexus-print-compact-options';const entries=[];const check=(label,value,def=true,parent=controls)=>{const l=make('label','',parent);l.style.cssText='display:block;padding:6px';const c=document.createElement('input');c.type='checkbox';c.checked=def;l.append(c,document.createTextNode(' '+label));entries.push({label,value,c});return c;};
- const text=id=>$(id)?.textContent.trim()||'';const choice=id=>$(id)?.selectedOptions[0]?.textContent||'';
+ const text=id=>$(id)?.textContent.trim()||'';
  const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const teacherLabel=make('label','Teacher name (optional)',names);teacherLabel.style.cssText='display:block;margin:12px 0';const teacher=document.createElement('input');teacher.type='text';teacher.placeholder='Enter teacher name';teacher.style.cssText='display:block;width:100%;padding:8px;box-sizing:border-box';teacherLabel.append(teacher);try{teacher.value=localStorage.getItem('nexus-print-teacher-name')||'';}catch(e){}teacher.addEventListener('input',()=>{try{localStorage.setItem('nexus-print-teacher-name',teacher.value);}catch(e){}});const includeTeacher=check('Teacher name','',true);
  const coTeacherLabel=make('label','Co-Teacher name (optional)',names);
@@ -4680,40 +4695,102 @@ function printLessonPlan(){
  });
  printPeriod.addEventListener('input',syncPeriodSelect);
  heading.insertBefore(periodFields,controls);
- const includePeriod=check('Period / time','');check('Course',escape(choice('course-select')));check('Unit',escape(choice('unit-select')));check('Lesson',escape(choice('lesson-select')));const bodyOptions=section('Lesson Plan Body');
+ const includePeriod=check('Period / time','');
+ for(const label of ['Course','Unit','Lesson'])check(label,'');
+ const selection=section('Lesson Selection');
+ const lessonFields=make('div','',selection);lessonFields.className='nexus-print-fields';
+ const [printCourse,printUnit,printLesson]=['Course','Unit','Lesson'].map(label=>{
+  const select=make('select','',make('label',label,lessonFields));
+  select.setAttribute('aria-label',label);
+  select.style.cssText=periodSelect.style.cssText;
+  return select;
+ });
+ for(const course of ['Algebra 1','Algebra 2','Geometry']){
+  printCourse.add(option(course,course));
+ }
+ const classroomLesson=key();
+ const [currentCourse,currentUnit,currentLesson]=classroomLesson.split('|');
+ const selectedUnit=()=>CATALOG[printCourse.value].find(unit=>String(unit.number)===printUnit.value);
+ const populateLessons=(number)=>{
+  printLesson.replaceChildren(...selectedUnit().lessons.map(lesson=>option(lesson.number,lesson.number+'. '+lesson.title)));
+  if([...printLesson.options].some(o=>o.value===number))printLesson.value=number;
+ };
+ const populateUnits=(unitNumber,lessonNumber)=>{
+  printUnit.replaceChildren(...CATALOG[printCourse.value].map(unit=>option(unit.number,'Unit '+unit.number+' · '+unit.title)));
+  if([...printUnit.options].some(o=>o.value===unitNumber))printUnit.value=unitNumber;
+  populateLessons(lessonNumber);
+ };
+ printCourse.value=currentCourse;
+ populateUnits(currentUnit,currentLesson);
+ const bodyOptions=section('Lesson Plan Body');
  controls=make('div','',bodyOptions);controls.className='nexus-print-compact-options';
- check('Objective',escape(text('objective-text')));
- const categories=window.getCurrentLessonStandards?.().categories||{};check('Standards',Object.entries(categories).map(([cat,codes])=>'<p><b>'+escape(cat)+'</b>: '+codes.map(c=>escape(c)+' — '+escape(typeof STANDARD_DESCRIPTIONS!=='undefined'?STANDARD_DESCRIPTIONS[c]||'': '')).join('<br>')+'</p>').join(''));
- check('Essential Questions',escape(text('essential-question-text')),false);
- check('Enduring Understanding',escape(text('enduring-understanding-text')),false);
+ check('Objective','');
+ check('Standards','');
+ check('Essential Questions','',false);
+ check('Enduring Understanding','',false);
  const includeDelivery=check('Lesson Delivery','',false);
  const deliveryOptions=make('div','',bodyOptions);deliveryOptions.className='nexus-print-fields';
  const deliveryRoutine=make('select','',make('label','Delivery routine',deliveryOptions));
- const availableRoutines=classMode.mode==='assessment'?[]:(currentRoutineContext().routines||[]);
- deliveryRoutine.add(new Option('No routine selected',''));
- for(const routine of availableRoutines)deliveryRoutine.add(new Option(routine,routine));
- if(availableRoutines.length===1)deliveryRoutine.value=availableRoutines[0];
  const routineDemo=make('textarea','',make('label','Routine demonstration (optional)',deliveryOptions));
  routineDemo.rows=2;routineDemo.placeholder='Override how you will model the selected routine.';
  for(const field of [deliveryRoutine,routineDemo])field.style.cssText='display:block;width:100%;padding:6px';
  const syncDeliveryOptions=()=>{deliveryOptions.hidden=!includeDelivery.checked;};
  includeDelivery.addEventListener('change',syncDeliveryOptions);
  syncDeliveryOptions();
- const routineSection=document.createElement('div');
- if(classMode.mode==='assessment')routineSection.textContent='Independent Work';
- else appendRoutineList(routineSection,currentRoutineContext().routines);
- const includeRoutines=check('Instructional Routines',routineSection.innerHTML);
+ const includeRoutines=check('Instructional Routines','');
  const includeSequence=check('Nexus instructional sequence',phases.map(p=>'<p>'+escape(p[0])+' · '+(p[2]-p[1])+' min</p>').join(''),false);
- const lk=source==='ilc'?(ILC_PUBLIC_MAP[key()]||key()):key();const record=CONTENT_ONLY[lk]||{};const problems=[]; const guideFields=['Goals','Learning Targets','Lesson Narrative','Required Materials','Required Preparation','Student Facing Learning Goals','Activity Narrative','Launch','Activity Synthesis','Access for English Language Learners','Access for Students with Disabilities','Lesson Synthesis','Responding to Student Thinking']; const guideInputs=[]; const guideBox=make('details','',bodyOptions);guideBox.className='nexus-print-guide';
+ const problems=[];let summaryDoc,plan;const guideFields=['Goals','Learning Targets','Lesson Narrative','Required Materials','Required Preparation','Student Facing Learning Goals','Activity Narrative','Launch','Activity Synthesis','Access for English Language Learners','Access for Students with Disabilities','Lesson Synthesis','Responding to Student Thinking']; const guideInputs=[]; const guideBox=make('details','',bodyOptions);guideBox.className='nexus-print-guide';
  make('summary','Additional Teacher Guide text',guideBox);
  for(const name of guideFields){
   const field=make('div','',guideBox);field.className='nexus-print-guide-field';
   const c=check(name,'',true,field);
-  const t=make('textarea','',field);t.setAttribute('aria-label',name+' text');t.placeholder='Paste Teacher Guide text';t.style.cssText='display:block;width:100%;min-height:48px';guideInputs.push({name,c,t});} const tasks=check('Student Task Statements','',true); const summary=check('Lesson Summary','',true); const summaryDoc=new DOMParser().parseFromString(typeof record.summary==='string'?record.summary:'','text/html'); summaryDoc.querySelectorAll('script,button,iframe,style,form,.teacher-answers').forEach(n=>n.remove());
+  const t=make('textarea','',field);t.setAttribute('aria-label',name+' text');t.placeholder='Paste Teacher Guide text';t.style.cssText='display:block;width:100%;min-height:48px';guideInputs.push({name,c,t});} const tasks=check('Student Task Statements','',true); const summary=check('Lesson Summary','',true);
  const activities=section('Activities & Practice');const list=make('div','',activities);const groups={};const group=(section)=>{if(groups[section])return groups[section];const wrap=make('div','',list);const label=make('label','',wrap);label.style.cssText='display:flex;align-items:center;font-weight:bold;margin:6px 0';const master=document.createElement('input');master.type='checkbox';master.checked=true;label.append(master,document.createTextNode(({lesson:'Lesson activities',practice:'All practice problems',cooldown:'Cool Down'})[section]));const grid=make('div','',wrap);grid.className='nexus-print-compact-options';const g={grid,master,items:[]};g.sync=()=>{master.checked=g.items.every(c=>c.checked);master.indeterminate=!master.checked&&g.items.some(c=>c.checked);};master.onchange=()=>{g.items.forEach(c=>c.checked=master.checked);g.sync();};return groups[section]=g;};
- if(classMode.mode==='assessment')make('p','Assessment questions are not automatically imported. Add authorized questions below.');
- else for(const [section,selector] of [['lesson','.im-c-card--lesson[id^="activity-"]'],['practice','.im-c-card--problem'],['cooldown','.native-cooldown']]){if(typeof record[section]!=='string')continue;const doc=new DOMParser().parseFromString(record[section],'text/html');for(const [i,node] of [...doc.querySelectorAll(selector)].entries()){const title=node.querySelector('h3,h2')?.textContent.trim()||section+' '+(i+1);const g=group(section);const l=make('label','',g.grid);const c=document.createElement('input');c.type='checkbox';c.checked=true;g.items.push(c);c.onchange=g.sync;const actual=node.querySelector('.im-c-card__heading, .im-c-card__title, h4')?.textContent.trim();const display=actual&&actual!==title?title+' — '+actual:title+(section==='lesson'&&/^Activity$/i.test(title)?' '+(i+1):'');l.append(c,document.createTextNode(' '+display));const clone=node.cloneNode(true);const answers=[...clone.querySelectorAll('.teacher-answer-content')].map(n=>n.innerHTML);clone.querySelectorAll('.teacher-answer-content,button,script,iframe,form,style').forEach(n=>n.remove());clone.querySelectorAll('details').forEach(n=>{if(/teacher answer|solution/i.test(n.querySelector('summary')?.textContent||''))n.remove();});const ordinal=node.querySelector('.im-c-card-heading__ordinal-title')?.textContent.trim()||String(i+1);clone.querySelectorAll('.im-c-card-heading,.im-c-card__heading,.screenreader-only').forEach(n=>n.remove());clone.querySelectorAll('img').forEach(n=>n.loading='eager');problems.push({title:display,ordinal,section,html:clone.outerHTML,answers,c});}}
- if(!problems.length)make('p','No archived selectable problems available for this lesson.',activities);
+ function refreshPrintLesson(){
+  const course=printCourse.value,unit=selectedUnit();
+  const lesson=unit.lessons.find(item=>String(item.number)===printLesson.value);
+  const id=[course,unit.number,lesson.number].join('|');
+  const isClassroomLesson=id===classroomLesson&&id===key();
+  const assessment=isClassroomLesson&&classMode.mode==='assessment';
+  const {question,understanding}=lessonConceptualFocus(id,lesson.title);
+  plan={id,course,lesson,question,understanding,objective:isClassroomLesson?text('objective-text'):lessonObjectiveFor(id)};
+  const categories=assessment?window.getCurrentLessonStandards().categories:lessonStandardsCategories(id);
+  const standards=Object.entries(categories).filter(([,codes])=>codes.length).map(([cat,codes])=>
+   '<p><b>'+escape(cat)+'</b>: '+codes.map(code=>escape(code)+' — '+escape(typeof STANDARD_DESCRIPTIONS!=='undefined'?STANDARD_DESCRIPTIONS[code]||'':'')).join('<br>')+'</p>'
+  ).join('');
+  const routines=ACCESSIM_LESSON_ROUTINES[illustratedLessonKey(id)];
+  const choices=assessment?[]:(routines||[]);
+  deliveryRoutine.replaceChildren(option('','No routine selected'),...choices.map(routine=>option(routine,routine)));
+  if(choices.length===1)deliveryRoutine.value=choices[0];
+  const routineSection=document.createElement('div');
+  if(assessment)routineSection.textContent='Independent Work';
+  else appendRoutineList(routineSection,routines);
+  const fields={
+   Course:escape(course),
+   Unit:escape(printUnit.selectedOptions[0].label),
+   Lesson:escape(printLesson.selectedOptions[0].label),
+   Standards:standards,
+   'Essential Questions':escape(question),
+   'Enduring Understanding':escape(understanding),
+   'Instructional Routines':routineSection.innerHTML
+  };
+  for(const entry of entries){
+   if(Object.hasOwn(fields,entry.label))entry.value=fields[entry.label];
+  }
+  const record=CONTENT_ONLY[lessonContentKey(id)]||{};
+  summaryDoc=new DOMParser().parseFromString(typeof record.summary==='string'?record.summary:'','text/html');
+  summaryDoc.querySelectorAll('script,button,iframe,style,form,.teacher-answers').forEach(node=>node.remove());
+  list.replaceChildren();
+  problems.length=0;
+  for(const section of Object.keys(groups))delete groups[section];
+  if(assessment)make('p','Assessment questions are not automatically imported. Add authorized questions below.',list);
+  else for(const [section,selector] of [['lesson','.im-c-card--lesson[id^="activity-"]'],['practice','.im-c-card--problem'],['cooldown','.native-cooldown']]){if(typeof record[section]!=='string')continue;const doc=new DOMParser().parseFromString(record[section],'text/html');for(const [i,node] of [...doc.querySelectorAll(selector)].entries()){const title=node.querySelector('h3,h2')?.textContent.trim()||section+' '+(i+1);const g=group(section);const l=make('label','',g.grid);const c=document.createElement('input');c.type='checkbox';c.checked=true;g.items.push(c);c.onchange=g.sync;const actual=node.querySelector('.im-c-card__heading, .im-c-card__title, h4')?.textContent.trim();const display=actual&&actual!==title?title+' — '+actual:title+(section==='lesson'&&/^Activity$/i.test(title)?' '+(i+1):'');l.append(c,document.createTextNode(' '+display));const clone=node.cloneNode(true);const answers=[...clone.querySelectorAll('.teacher-answer-content')].map(n=>n.innerHTML);clone.querySelectorAll('.teacher-answer-content,button,script,iframe,form,style').forEach(n=>n.remove());clone.querySelectorAll('details').forEach(n=>{if(/teacher answer|solution/i.test(n.querySelector('summary')?.textContent||''))n.remove();});const ordinal=node.querySelector('.im-c-card-heading__ordinal-title')?.textContent.trim()||String(i+1);clone.querySelectorAll('.im-c-card-heading,.im-c-card__heading,.screenreader-only').forEach(n=>n.remove());clone.querySelectorAll('img').forEach(n=>n.loading='eager');problems.push({title:display,ordinal,section,html:clone.outerHTML,answers,c});}}
+  if(!assessment&&!problems.length)make('p','No archived selectable problems available for this lesson.',list);
+ }
+ printCourse.addEventListener('change',()=>{populateUnits();refreshPrintLesson();});
+ printUnit.addEventListener('change',()=>{populateLessons();refreshPrintLesson();});
+ printLesson.addEventListener('change',refreshPrintLesson);
+ refreshPrintLesson();
  const bulk=make('div','',activities);activities.insertBefore(bulk,list);bulk.style.cssText='display:flex;gap:8px;margin:6px 0';for(const [label,value] of [['Select all',true],['Clear all',false]]){const btn=make('button',label,bulk);btn.type='button';btn.onclick=()=>{entries.forEach(x=>x.c.checked=value);problems.forEach(x=>x.c.checked=value);Object.values(groups).forEach(g=>g.sync());syncDeliveryOptions();};}const printLayout=section('Print Layout');
  const iconsLabel=make('label','',printLayout);
  iconsLabel.style.cssText='display:flex;align-items:center;margin-bottom:8px';
@@ -4736,7 +4813,7 @@ function printLessonPlan(){
   return src?'<img class="print-section-icon" alt="" width="16" height="16" src="'+src+'">':'';
  };
  const printedObjective=()=>{
-  const original=text('objective-text');
+  const original=plan.objective;
   const timed=original.match(/^(By the end of class,\s+)([\s\S]+)$/i);
   const goal=timed?timed[2]:original;
   if(/^students will be able to\b/i.test(goal))return original;
@@ -4750,7 +4827,7 @@ function printLessonPlan(){
  const selectedSections=entries.filter(x=>x.c.checked&&x.c!==tasks&&x.c!==summary&&x.c!==includeDelivery&&!guideInputs.some(g=>g.c===x.c)&&(x.c!==includeTeacher||teacher.value.trim())&&(x.c!==includeCoTeacher||coTeacher.value.trim()));
  const headingFields=new Set(['Teacher name','Co-Teacher name','Date','Period / time','Course','Unit','Lesson']);
  const renderSection=x=>{
-  if(x.label==='Objective')return '<section class="print-objective"><div class="print-objective-label">'+escape(choice('course-select'))+'<span>'+icon('Objective')+'Objective</span></div><div class="print-objective-text">'+escape(printedObjective())+'</div></section>';
+  if(x.label==='Objective')return '<section class="print-objective"><div class="print-objective-label">'+escape(plan.course)+'<span>'+icon('Objective')+'Objective</span></div><div class="print-objective-text">'+escape(printedObjective())+'</div></section>';
   if(headingFields.has(x.label)){
    const label=x.c===includeTeacher?"Teacher's name":x.c===includeCoTeacher?'Co-Teacher':x.label;
    const value=x.c===includeTeacher?escape(teacher.value.trim()):x.c===includeCoTeacher?escape(coTeacher.value.trim()):x.c===includePeriod?escape(printPeriod.value.trim()):x.value;
@@ -4770,8 +4847,7 @@ function printLessonPlan(){
   const practice=selectedTitles('practice');
   const routineNarration=deliveryRoutineNarration(deliveryRoutine.value,routineDemo.value.trim());
   const objective=printedObjective();
-  const question=text('essential-question-text');
-  const understanding=text('enduring-understanding-text');
+  const {question,understanding}=plan;
   const lines=[
    ['Preview the Cool Down · 2 min','Present the Cool Down. Ask students to read the prompt, review the details, and identify what they will need to show. Have them solve it during lesson closure.'],
    ['Lesson Overview',[
@@ -4792,14 +4868,14 @@ function printLessonPlan(){
   ];
   return '<section class="print-lesson-delivery"><h2>'+icon('Lesson Narration')+'Lesson Delivery</h2><ol>'+lines.map(([label,content])=>'<li><strong>'+escape(label)+'</strong><p>'+escape(content)+'</p></li>').join('')+'</ol></section>';
  };
- const lessonTitle=choice('lesson-select').replace(/^\d+\.\s+/,'');
+ const lessonTitle=plan.lesson.title;
  const topic=lessonTitle.replace(/^Solutions to (Inequalities in One Variable)$/i,'$1');
  const planTitle=topic?'Lesson Plan: '+topic:'Lesson Plan';
  const sideBySide=sc.checked&&tasks.checked&&answerLayout.value==='right';
  const printableSummary=summaryDoc.body.cloneNode(true);
  if(sideBySide)printableSummary.querySelectorAll('.im-c-page-heading').forEach(heading=>heading.remove());
  const extra=guideInputs.filter(g=>g.c.checked&&g.t.value.trim()).map(g=>'<section><h2>'+icon(g.name)+escape(g.name)+'</h2><div style="white-space:pre-wrap">'+escape(g.t.value)+'</div></section>').join('');const chosen= ['lesson','cooldown','practice'].map(kind=>{const items=problems.filter(x=>x.c.checked&&x.section===kind);return (kind==='practice'&&items.length?'<h1 class="guide-section">'+icon('Practice Problems')+'Practice Problems</h1>':'')+items.map(x=>'<article><h2 class="guide-activity">'+icon(x.title,kind==='lesson'?4:7)+'<span class="guide-number">'+escape(x.ordinal)+'</span> '+escape(x.title)+'</h2><div class="problem-pair'+(sideBySide&&x.answers.length?' with-solution':'')+'">'+(tasks.checked?'<div class="problem-content"><h3>Student Task Statement</h3>'+x.html+'</div>':'')+(sc.checked&&answerLayout.value!=='hide'&&x.answers.length?'<div class="solution"><h3>'+(kind==='practice'?'Solution':'Student Response')+'</h3>'+x.answers.join('')+'</div>':'')+'</div></article>').join('')+(kind==='cooldown'&&summary.checked&&printableSummary.textContent.trim()?'<section><h2>'+icon('Lesson Summary')+'Lesson Summary</h2>'+printableSummary.innerHTML+'</section>':'');}).join('');w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+escape(planTitle)+'</title><style>@page{size:letter;margin:.65in}body{font:15px/1.45 "Book Antiqua", "Palatino Linotype", Palatino, serif;color:#172b42;max-width:8in;margin:24px auto;padding:0 12px}h1{font-size:24pt;border-bottom:3px solid #173451}.print-meta{margin:0 0 2px;padding:0;break-inside:avoid;font-size:15px;line-height:1.45}.print-meta strong{color:#173451}.print-lesson-delivery{break-inside:auto}.print-lesson-delivery ol{margin:4px 0;padding-left:23px}.print-lesson-delivery li{margin-bottom:7px;break-inside:avoid}.print-heading-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:18px;margin-bottom:8px}.print-heading-columns>div{min-width:0}.print-heading-columns>div:nth-child(2) section:first-child h2{margin-top:0}h2{font-size:13pt;color:#173451;margin:8px 0 3px;break-after:avoid}h3{font-size:12pt;break-after:avoid}section{break-inside:avoid}article{border-top:1px solid #b5c4d2;margin-top:9px}p{margin:3px 0}img,figure,svg{max-width:100%;height:auto}img.print-section-icon{display:inline-block;width:1.45em!important;height:1.45em!important;object-fit:contain;vertical-align:middle;margin-right:.25em}mjx-container svg{height:revert;max-width:100%}table{border-collapse:collapse;max-width:100%}td,th{border:1px solid #aaa;padding:5px}.print-objective{display:grid;grid-template-columns:minmax(90px,20%) minmax(0,1fr);align-items:stretch;gap:8px;background:#102b4d;color:white;border-radius:6px;padding:5px;margin:14px 0;print-color-adjust:exact;-webkit-print-color-adjust:exact;break-inside:avoid;font: bold 15px/1.35 "Book Antiqua","Palatino Linotype",Palatino,serif}.print-objective-label{display:grid;align-content:center;text-align:center;background:#dcf5ee;color:#102b4d;border:1px solid #b82a89;border-radius:5px;padding:8px 4px}.print-objective-text{align-self:center;padding:7px 5px;overflow-wrap:anywhere}.problem-pair{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}.problem-pair.with-solution{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}.problem-content,.solution{min-width:0;overflow-wrap:anywhere}.problem-content *,.solution *{font-family:inherit;font-size:inherit}.problem-content mjx-container,.solution mjx-container{max-width:100%;overflow-wrap:normal}.solution{border-left:3px solid #41766a;padding:8px 12px;margin:0;background:#f2f7f5}.solution h3{margin:0 0 8px;font-size:15px}.problem-content ol,.solution ol{padding-left:24px} @media screen and (max-width:600px){.problem-pair.with-solution{grid-template-columns:1fr}}button{padding:10px} .guide-activity{color:#574395;font-size:17px;display:flex;align-items:center;gap:8px}.guide-number{background:#574395;color:white;border-radius:12px;padding:5px 9px;print-color-adjust:exact}.guide-section,h1,h2{color:#574395}h1{border-bottom-color:#574395}.problem-content{border-left:3px solid #b9addd;padding-left:10px}.problem-content h3{margin-top:0}section{break-inside:auto}figure{margin:8px 0}body img:not(mjx-container img){width:auto!important;max-width:100%!important;height:auto!important;max-height:none!important;object-fit:contain;break-inside:avoid}footer{font-size:11px;border-top:1px solid #999;margin-top:16px}@page{@bottom-right{content:counter(page)}} @media print{.no-print{display:none}body{margin:0;padding:0}a{color:inherit}}</style></head><body>'+CONTENT_GLYPHS+TEACHER_GLYPHS+'<div class="no-print"><button onclick="window.print()">Print / Save as PDF</button></div><h1>'+escape(planTitle)+'</h1>'+sections+renderDelivery()+extra+chosen+(notes.value.trim()?'<h2>'+icon('Teacher notes')+'Teacher notes</h2><div style="white-space:pre-wrap">'+escape(notes.value)+'</div>':'')+'<footer><p>Selected archived lesson materials: Illustrative Mathematics, CC BY-NC 4.0. Nexus instructional framing is an adaptation.</p></footer><\/body></html>');w.document.close();const fontStyle=w.document.createElement('style');const fontFamily=JSON.stringify(printFont.value)+', '+(['Book Antiqua','Times New Roman','Georgia','David'].includes(printFont.value)?'serif':'Arial, sans-serif');const fontSize=Number(printSize.value)||15;fontStyle.textContent='body{font-family:'+fontFamily+';font-size:'+fontSize+'px} .print-meta,.print-objective,.solution h3{font-family:inherit;font-size:1em} h1{font-size:2.13em} h2{font-size:1.16em} h3{font-size:1.07em} .guide-activity{font-size:1.13em} footer{font-size:.73em}';w.document.head.append(fontStyle);const scale=Number(imageScale.value)/100;const resize=el=>{if(el.matches('.print-section-icon')||el.closest('mjx-container,.mathjax,.MathJax,.math,.katex')||el.matches('svg[role="math"],svg[data-mml-node],svg[data-math],svg.math-svg,svg.math-inline,svg.math-display')||el.querySelector('[data-mml-node]'))return;const apply=()=>{const raw=el.tagName.toLowerCase()==='img'?el.naturalWidth:0;const width=raw||parseFloat(el.getAttribute('width'))||el.viewBox?.baseVal?.width||el.getBoundingClientRect().width;if(width>0){el.style.setProperty('width',width*scale+'px','important');el.style.setProperty('max-width','100%','important');el.style.setProperty('height','auto','important');}};if(el.tagName.toLowerCase()==='img'&&!el.complete)el.addEventListener('load',apply,{once:true});else apply();};w.document.querySelectorAll('.problem-content img,.solution img,section img,.problem-content svg,.solution svg,section svg').forEach(resize);});
- button('Original Teacher Guide PDF',openOriginalTeacherGuide);button('Close',()=>d.remove());document.body.append(d);d.showModal();d.addEventListener('cancel',()=>d.remove());
+ button('Original Teacher Guide PDF',()=>openOriginalTeacherGuide(plan.lesson,plan.id));button('Close',()=>d.remove());document.body.append(d);d.showModal();d.addEventListener('cancel',()=>d.remove());
 }
 $('print-lesson-plan').addEventListener('click',printLessonPlan);
 function moveFramingControlsToFlow(){const flow=$('lesson-flow-pane'),framing=$('framing-controls'),anchor=flow?.querySelector('.calculator-tools')||flow?.querySelector('.lesson-flow-title');if(flow&&framing&&framing.parentElement!==flow)flow.insertBefore(framing,anchor||flow.firstChild);}
