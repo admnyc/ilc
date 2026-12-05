@@ -982,21 +982,22 @@ new MutationObserver(()=>{if(docked&&document.body.classList.contains('lesson-fl
 <style id="independent-right-toolbar">
 html body.workspace-window #presentation-toolbar:not([hidden]){position:fixed!important;top:0!important;right:3px!important;bottom:0!important;left:auto!important;width:48px!important;max-width:48px!important;max-height:none!important;display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-start!important;gap:7px!important;padding:7px 3px!important;margin:0!important;overflow-y:auto!important;overflow-x:hidden!important;z-index:1000!important;box-sizing:border-box!important;touch-action:pan-y!important;}
 
-html body.workspace-window[data-lesson-display="lesson"] > #presentation-toolbar#presentation-toolbar {
- display:none!important;
-}
-html body.workspace-window:not([data-lesson-display="lesson"],.nexus-dual-active):has(> #presentation-toolbar:not([hidden])) {
+html body.workspace-window:not(.nexus-dual-active):has(> #presentation-toolbar:not([hidden])) {
  --nexus-rail-safe-end:57px;
 }
 html body #lesson-panes.lesson-directly-below-progress {
  --nexus-lesson-safe-end:max(var(--lesson-flush-right,0px),var(--nexus-rail-safe-end,0px));
 }
+html body.workspace-window[data-lesson-display="lesson"]:not(.nexus-dual-active):has(> #presentation-toolbar:not([hidden])) > main.shell {
+ box-sizing:border-box!important;
+ padding-inline-end:var(--nexus-rail-safe-end)!important;
+}
 @media(max-width:700px){
- html body.workspace-window:not([data-lesson-display="lesson"],.nexus-dual-active):has(> #presentation-toolbar:not([hidden])) > main.shell {
+ html body.workspace-window:not(.nexus-dual-active):has(> #presentation-toolbar:not([hidden])) > main.shell {
   box-sizing:border-box!important;
   padding-inline-end:var(--nexus-rail-safe-end)!important;
  }
- html body.workspace-window:not([data-lesson-display="lesson"],.nexus-dual-active):has(> #presentation-toolbar:not([hidden])) #materials-dialog.materials-expanded {
+ html body.workspace-window:not(.nexus-dual-active):has(> #presentation-toolbar:not([hidden])) #materials-dialog.materials-expanded {
   left:0!important;
   right:var(--nexus-rail-safe-end)!important;
   width:auto!important;
@@ -4577,13 +4578,12 @@ html body #nexus-overview-framing#nexus-overview-framing #learning-check-prompt-
 <link id="nexus-classroom-release" rel="stylesheet" href="./assets/classroom.css">
 <style id="nexus-lesson-only-style">
 html body[data-lesson-display="lesson"] :is(.header-objective-copy,.header-lesson-title,#objective-side-slot,#framing-controls,#header-clock,#announcement-bar,#lesson-flow-pane,#pane1-restore-button,#setup,#annotation-tools,#pane-scroll-switch,#increase-material-text,#toggle-workbook-page-note){display:none!important}
-html body[data-lesson-display="lesson"] #presentation-toolbar{display:none!important}
 html body[data-lesson-display="lesson"] #lesson-panes{grid-template-columns:minmax(0,1fr)!important;column-gap:0!important;--lesson-flush-left:0px;--lesson-flush-right:0px}
 html body[data-lesson-display="lesson"] #materials-dialog{grid-column:1/-1!important;min-width:0!important;width:100%!important;max-width:none!important}
 html body[data-lesson-display="lesson"] :is(.lesson-objective-row,.admin-objective){display:block!important;min-height:0!important;height:auto!important;padding:0!important;margin:0!important}
 html body[data-lesson-display="lesson"] #objective-phase-progress{display:grid!important;visibility:visible!important;width:100%!important}
 html body[data-lesson-display="lesson"] #learning-header{min-height:0!important;height:auto!important;padding:4px!important;margin:0!important}
-html body[data-lesson-display="lesson"] #lesson-panes.lesson-directly-below-progress{left:0!important;right:0!important;top:var(--nexus-lesson-only-top,100px)!important}
+html body[data-lesson-display="lesson"] #lesson-panes.lesson-directly-below-progress{left:0!important;right:var(--nexus-rail-safe-end,0px)!important;top:var(--nexus-lesson-only-top,100px)!important}
 </style><script id="nexus-lesson-only-script">
 (()=>{const body=document.body,header=document.getElementById('learning-header'),bar=document.getElementById('objective-phase-progress');if(!header||!bar)return;const key='nexus-lesson-display-v1';const mobile=false;let mode=mobile?'lesson':'full';try{const saved=localStorage.getItem(key);if(saved==='full'||saved==='lesson')mode=saved;}catch(e){}
 const marker=document.createComment('lesson only progress original position');let moved=false;function measure(){if(mode==='lesson')document.documentElement.style.setProperty('--nexus-lesson-only-top',Math.ceil(header.getBoundingClientRect().bottom)+'px');}
