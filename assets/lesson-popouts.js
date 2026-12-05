@@ -280,6 +280,23 @@
     html body #spectrum-news-column-two:is([data-nexus-focus-window],[data-lesson-popout-expanded])>.lesson-popout-titlebar {
       flex-wrap:wrap!important;
     }
+    html body #face-clock-dialog#face-clock-dialog > .face-clock-header.face-clock-header {
+      --clock-button-size:38px;
+      justify-content:flex-end!important;align-items:center!important;flex-wrap:wrap!important;
+    }
+    #face-clock-dialog #face-clock-title[hidden] {display:none!important}
+    html body #face-clock-dialog#face-clock-dialog > .face-clock-header > .pane-ink-tools {
+      flex:none;align-self:center!important;margin:0!important;padding:0!important;gap:4px!important;
+    }
+    html body #face-clock-dialog#face-clock-dialog > .face-clock-header > button,
+    html body #face-clock-dialog#face-clock-dialog > .face-clock-header > .pane-ink-tools > button {
+      box-sizing:border-box!important;display:inline-grid;place-items:center;flex:none!important;
+      align-self:center!important;width:var(--clock-button-size)!important;height:var(--clock-button-size)!important;
+      min-width:var(--clock-button-size)!important;min-height:var(--clock-button-size)!important;
+      max-width:var(--clock-button-size)!important;max-height:var(--clock-button-size)!important;
+      margin:0!important;padding:0!important;line-height:1!important;
+    }
+    #face-clock-dialog #close-face-clock {font-size:23px}
     html body #face-clock-dialog[data-lesson-dock]:not([data-nexus-focus-window]) .face-clock-svg {
       max-height:min(210px,30dvh);
     }
