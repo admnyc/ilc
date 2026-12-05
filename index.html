@@ -2492,8 +2492,87 @@ const chimeSounds=[['Classic single tone',830.61,.7,[[1,1]]],['Soft bell',660,.8
 function saveSound(){try{localStorage.setItem('nexus-chime-sound-v1',JSON.stringify({index:soundIndex,volume:soundVolume}));}catch(e){}}
 function tone(preview=false){if(!ctx||ctx.state!=='running'||(!enabled&&!preview)||!soundVolume)return 0;const [,f,len,partials]=chimeSounds[soundIndex],now=ctx.currentTime;const notes=soundIndex===8?[[659.25,0,.65],[830.61,.18,.65],[987.77,.36,.65]]:soundIndex===6?[[f,0,.35],[880,.22,.6]]:[[f,0,len]];for(const [freq,delay,duration] of notes)for(const [ratio,amp] of partials){const o=ctx.createOscillator(),g=ctx.createGain(),t=now+delay;o.type='sine';o.frequency.value=freq*ratio;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0001,soundVolume/100*.3*amp),t+(soundIndex===8?.018:.012));g.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+duration+.02);}return (len+.05)*1000;}
 window.installNexusChimeSettings=dialog=>{const field=document.createElement('label');field.className='classroom-setting-field';const check=document.createElement('input');check.type='checkbox';check.checked=enabled;check.onchange=()=>{enabled=check.checked;on.checked=enabled;sync();};field.append(check,document.createTextNode(' Transition chime'));const label=document.createElement('label');label.className='classroom-setting-field';label.textContent='Chime sound';const select=document.createElement('select');chimeSounds.forEach((s,i)=>select.add(new Option(s[0],String(i))));select.value=String(soundIndex);select.onchange=()=>{soundIndex=Number(select.value);saveSound();};label.append(select);const volume=document.createElement('label');volume.className='classroom-setting-field';const caption=document.createElement('span');caption.textContent='Chime volume: '+soundVolume+'%';const slider=document.createElement('input');slider.type='range';slider.min='0';slider.max='100';slider.value=String(soundVolume);slider.style.width='100%';slider.setAttribute('aria-label','Chime volume');slider.oninput=()=>{soundVolume=Number(slider.value);caption.textContent='Chime volume: '+soundVolume+'%';saveSound();};volume.append(caption,slider);const preview=document.createElement('button');preview.type='button';preview.textContent='Preview chime';preview.onclick=async()=>{unlock();try{if(ctx)await ctx.resume();tone(true);}catch(e){}};dialog.append(field,label,volume,preview);};
-async function clockAudio(now){const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);const h=Number(parts.find(p=>p.type==='hour').value),m=Number(parts.find(p=>p.type==='minute').value);const voice=clockPrefs.voice;const file=h+'-'+(m<30?'00':'30')+'.mp3';const audio=new Audio(new URL('assets/clock-audio/'+(voice==='classic'?'':voice+'/')+file,document.baseURI).href);return new Promise(resolve=>{let timer=setTimeout(()=>{audio.pause();resolve(false);},12000);const finish=ok=>{clearTimeout(timer);resolve(ok);};audio.onended=()=>finish(true);let fallback=false;audio.onerror=()=>{if(voice!=='classic'&&!fallback){fallback=true;audio.src=new URL('assets/clock-audio/'+file,document.baseURI).href;audio.play().catch(()=>finish(false));}else finish(false);};audio.play().catch(()=>finish(false));});}
-async function drain(){if(playing||!activated)return;if(!queue[0]?.clock&&(window.classroomReaderBusy||window.speechSynthesis?.speaking))return;const item=queue.shift();if(!item)return;if(embedded&&!item.clock)return drain();if(item.key&&(already(item.key)||(item.clock?(!clockPrefs.enabled||!clockPrefs[item.slot]||Date.now()>item.expires):item.morning?(!morning||Date.now()>item.expires):window.k478CurrentAnnouncementPhase!==item.phaseSession+'|'+item.index))){return drain();}playing=true;window.k478AnnouncementBusy=true;try{if(!item.test&&!item.clock&&!automatic){seen.delete(item.key);window.k478PhaseEmitted?.delete(item.key);return;}const chimeDelay=item.clock?0:(item.test||item.morning?tone():Math.max(0,phaseToneEndsAt-Date.now()));if(chimeDelay)await new Promise(r=>setTimeout(r,chimeDelay));if(automatic||item.test||item.clock){let ok=item.clock?await clockAudio(item.now||new Date()):await device(announcementText(item.label));if(!ok&&item.clock&&!window.classroomReaderBusy&&!window.speechSynthesis?.speaking)ok=await device(announcementText(item.label));if(!ok){try{ok=await window.k478SpeakPhaseCloud?.(announcementText(item.label));}catch(e){}}if(item.clock&&item.status)item.status.textContent=ok?'Announcement played.':'Audio failed. Check device volume, browser speech support or the verified reader passcode.';if(ok)mark(item.key);else if(item.key){console.warn('Phase announcement could not be played',item.label);const n=(attempts.get(item.key)||0)+1;attempts.set(item.key,n);if(n<3||!navigator.userActivation?.hasBeenActive)setTimeout(()=>{seen.delete(item.key);window.k478PhaseEmitted?.delete(item.key);},10000);}}}finally{playing=false;window.k478AnnouncementBusy=false;drain();}}
+const clockParts = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', hourCycle: 'h23'
+});
+let ryanClockAudio;
+async function playRyanMinute(hour, minute) {
+  if (!ctx || ctx.state !== 'running') return false;
+  const base = new URL('assets/clock-audio/', document.baseURI);
+  const load = async file => {
+    const response = await fetch(new URL(file, base), {signal: AbortSignal.timeout(7000)});
+    if (!response.ok) throw Error('Ryan clock audio is unavailable.');
+    return response;
+  };
+  let buffer, segments;
+  try {
+    ryanClockAudio ??= Promise.all([
+      load('ryan-clock-minutes.mp3').then(r => r.arrayBuffer()).then(data => ctx.decodeAudioData(data)),
+      load('ryan-clock-index.json').then(r => r.json())
+    ]);
+    [buffer, segments] = await ryanClockAudio;
+  } catch {
+    ryanClockAudio = null;
+    return false;
+  }
+
+  const hourIndex = (hour % 12 || 12) - 1;
+  const minuteIndex = 12 + minute - 1;
+  const periodIndex = hour < 12 ? 71 : 72;
+  const clips = [segments[hourIndex], segments[minuteIndex], segments[periodIndex]];
+  return new Promise(resolve => {
+    let start = ctx.currentTime + .03;
+    const sources = clips.map(() => ctx.createBufferSource());
+    const timer = setTimeout(() => {
+      for (const source of sources) source.stop();
+      resolve(false);
+    }, 6000);
+    sources.at(-1).onended = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    for (const [index, source] of sources.entries()) {
+      const [offset, duration] = clips[index];
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(start, offset, duration);
+      start += duration + .025;
+    }
+  });
+}
+
+async function clockAudio(now, voice) {
+  const parts = clockParts.formatToParts(now);
+  const hour = Number(parts.find(part => part.type === 'hour').value);
+  const minute = Number(parts.find(part => part.type === 'minute').value);
+  if (minute !== 0 && minute !== 30) {
+    return voice === 'ryan' && await playRyanMinute(hour, minute);
+  }
+
+  const file = hour + '-' + String(minute).padStart(2, '0') + '.mp3';
+  const base = new URL('assets/clock-audio/', document.baseURI);
+  const audio = new Audio(new URL((voice === 'classic' ? '' : voice + '/') + file, base).href);
+  return new Promise(resolve => {
+    const timer = setTimeout(() => {audio.pause(); finish(false);}, 12000);
+    function finish(ok) {
+      clearTimeout(timer);
+      resolve(ok);
+    }
+    audio.onended = () => finish(true);
+    let fallback = false;
+    audio.onerror = () => {
+      if (voice === 'classic' || fallback) return finish(false);
+      fallback = true;
+      audio.src = new URL(file, base).href;
+      audio.play().catch(() => finish(false));
+    };
+    audio.play().catch(() => finish(false));
+  });
+}
+async function drain(){if(playing||!activated)return;if((!queue[0]?.clock||queue[0]?.test)&&(window.classroomReaderBusy||window.speechSynthesis?.speaking))return;const item=queue.shift();if(!item)return;if(embedded&&!item.clock)return drain();if(item.key&&(already(item.key)||(item.clock?(!clockPrefs.enabled||!clockPrefs[item.slot]||Date.now()>item.expires):item.morning?(!morning||Date.now()>item.expires):window.k478CurrentAnnouncementPhase!==item.phaseSession+'|'+item.index))){return drain();}playing=true;window.k478AnnouncementBusy=true;try{if(!item.test&&!item.clock&&!automatic){seen.delete(item.key);window.k478PhaseEmitted?.delete(item.key);return;}const chimeDelay=item.clock?0:(item.test||item.morning?tone():Math.max(0,phaseToneEndsAt-Date.now()));if(chimeDelay)await new Promise(r=>setTimeout(r,chimeDelay));if(automatic||item.test||item.clock){const now = item.clock && (item.test ? new Date() : item.now);
+      if (now) item.label = clockLabel(now);
+      if (item.status) item.status.textContent = 'Playing ' + clockFormat.format(now) + '…';
+      let ok = now ? await clockAudio(now, item.voice || clockPrefs.voice) : await device(announcementText(item.label));if(!ok&&item.clock&&!window.classroomReaderBusy&&!window.speechSynthesis?.speaking)ok=await device(announcementText(item.label));if(!ok){try{ok=await window.k478SpeakPhaseCloud?.(announcementText(item.label));}catch(e){}}if(item.status)item.status.textContent=ok?'Played '+clockFormat.format(now)+'.':'Could not play the time announcement.';if(ok)mark(item.key);else if(item.key){console.warn('Phase announcement could not be played',item.label);const n=(attempts.get(item.key)||0)+1;attempts.set(item.key,n);if(n<3||!navigator.userActivation?.hasBeenActive)setTimeout(()=>{seen.delete(item.key);window.k478PhaseEmitted?.delete(item.key);},10000);}}}finally{if(item.testButton)item.testButton.disabled=false;playing=false;window.k478AnnouncementBusy=false;drain();}}
 function chime(label,test=false,detail={}){if((embedded&&!detail.clock)||(!automatic&&!test&&!detail.clock))return;if(detail.key&&(seen.has(detail.key)||already(detail.key)))return;if(detail.key)seen.add(detail.key);if(detail.clock&&test)queue.unshift({...detail,label,test});else queue.push({...detail,label,test});if(test)unlock();drain();}
 function playPendingPhaseChime(){
  const item=pendingPhaseChime;
@@ -2540,7 +2619,79 @@ window.addEventListener('storage',e=>{if(e.key===clockStorage)readClockPrefs();}
 const clockFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',hour12:true});
 function clockLabel(now){return 'The time is now '+clockFormat.format(now).replace(/AM|PM/g,m=>m==='AM'?'A.M.':'P.M.')+'.';}
 function clockTick(){if(document.visibilityState==='hidden'||!clockPrefs.enabled||!activated)return;const now=new Date(),parts=clockFormat.formatToParts(now),minute=Number(parts.find(p=>p.type==='minute').value),slot=minute===0?'hour':minute===30?'half':null;if(!slot||!clockPrefs[slot]||now.getSeconds()>50)return;const key='k478-clock-v1|'+Math.floor(now.getTime()/60000);chime(clockLabel(now),false,{clock:true,slot,key,now,expires:now.getTime()+120000});}
-window.installNexusClockSettings=dialog=>{const heading=document.createElement('strong');heading.textContent='Time announcements';dialog.append(heading);const controls={};for(const [key,label] of [['enabled','Enable time announcements'],['hour','Every hour (:00)'],['half','Every half hour (:30)']]){const field=document.createElement('label');field.className='classroom-setting-field';const check=document.createElement('input');check.type='checkbox';check.checked=clockPrefs[key];controls[key]=check;check.onchange=()=>{clockPrefs[key]=check.checked;try{localStorage.setItem(clockStorage,JSON.stringify(clockPrefs));}catch(e){}controls.hour.disabled=controls.half.disabled=!clockPrefs.enabled;if(clockPrefs.enabled)activateAudio();};field.append(check,document.createTextNode(' '+label));dialog.append(field);}controls.hour.disabled=controls.half.disabled=!clockPrefs.enabled;const voiceField=document.createElement('label');voiceField.className='classroom-setting-field';voiceField.textContent='Announcement voice ';const voiceSelect=document.createElement('select');for(const [value,label] of [['ryan','Ryan - American Male (Default)'],['lessac','Lessac - American Female'],['joe','Joe - American Male'],['amy','Amy - American Female'],['classic','Classic - Original voice']]){const option=document.createElement('option');option.value=value;option.textContent=label;voiceSelect.append(option);}voiceSelect.value=clockPrefs.voice;voiceSelect.onchange=()=>{clockPrefs.voice=voiceSelect.value;try{localStorage.setItem(clockStorage,JSON.stringify(clockPrefs));}catch(e){}};voiceField.append(voiceSelect);dialog.append(voiceField);const test=document.createElement('button');test.type='button';test.textContent='Test time announcement';const status=document.createElement('small');status.setAttribute('role','status');status.style.display='block';test.onclick=()=>{status.textContent=window.classroomReaderBusy||playing||window.speechSynthesis?.speaking?'Waiting for current audio to finish…':'Playing time announcement…';const now=new Date();chime(clockLabel(now),true,{clock:true,status,now});};const note=document.createElement('small');note.textContent='New York time. Recorded audio plays the hour or half-hour; the test previews the current half-hour slot. Keep this page visible and enable browser audio.';dialog.append(test,status,note);};
+window.installNexusClockSettings = dialog => {
+  const group = document.createElement('fieldset');
+  group.className = 'clock-announcement-settings';
+  const title = document.createElement('legend');
+  title.textContent = 'Time announcements';
+  group.append(title);
+
+  function save() {
+    try {localStorage.setItem(clockStorage, JSON.stringify(clockPrefs));} catch {}
+  }
+  function toggle(key, label, container) {
+    const row = document.createElement('label');
+    row.className = 'classroom-setting-field clock-announcement-toggle';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = clockPrefs[key];
+    input.addEventListener('change', () => {
+      clockPrefs[key] = input.checked;
+      save();
+      schedule.disabled = !clockPrefs.enabled;
+      if (key === 'enabled' && input.checked) activateAudio();
+    });
+    row.append(input, document.createTextNode(label));
+    container.append(row);
+  }
+
+  toggle('enabled', 'Enable time announcements', group);
+  const schedule = document.createElement('fieldset');
+  schedule.className = 'clock-announcement-schedule';
+  schedule.disabled = !clockPrefs.enabled;
+  const scheduleTitle = document.createElement('legend');
+  scheduleTitle.textContent = 'Schedule';
+  schedule.append(scheduleTitle);
+  toggle('hour', 'On the hour (:00)', schedule);
+  toggle('half', 'On the half hour (:30)', schedule);
+  group.append(schedule);
+
+  const voiceField = document.createElement('label');
+  voiceField.className = 'classroom-setting-field';
+  voiceField.textContent = 'Announcement voice';
+  const voiceSelect = document.createElement('select');
+  for (const [value, label] of [
+    ['ryan', 'Ryan · American male (default)'],
+    ['lessac', 'Lessac · American female'],
+    ['joe', 'Joe · American male'],
+    ['amy', 'Amy · American female'],
+    ['classic', 'Classic · Original voice']
+  ]) voiceSelect.add(new Option(label, value));
+  voiceSelect.value = clockPrefs.voice;
+  voiceSelect.addEventListener('change', () => {
+    clockPrefs.voice = voiceSelect.value;
+    save();
+  });
+  voiceField.append(voiceSelect);
+  group.append(voiceField);
+
+  const test = document.createElement('button');
+  test.type = 'button';
+  test.textContent = 'Test time announcement';
+  const status = document.createElement('small');
+  status.setAttribute('role', 'status');
+  test.addEventListener('click', () => {
+    test.disabled = true;
+    status.textContent = window.classroomReaderBusy || playing || window.speechSynthesis?.speaking
+      ? 'Waiting for current audio to finish…'
+      : 'Playing time announcement…';
+    chime('', true, {clock:true, status, testButton:test, voice:voiceSelect.value});
+  });
+  const note = document.createElement('small');
+  note.textContent = 'New York time. The test says the current time to the minute.';
+  group.append(test, status, note);
+  dialog.append(group);
+};
 window.testNexusAnnouncement=label=>chime(label,true);setInterval(()=>{playPendingPhaseChime();morningTick();clockTick();drain();},500);
 try{const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date());for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k?.startsWith('k478-phase-v3|')&&!k.startsWith('k478-phase-v3|'+today+'|'))localStorage.removeItem(k);}}catch(e){}
 
@@ -2551,6 +2702,41 @@ button.onclick=()=>{unlock();panel.hidden=!panel.hidden;button.setAttribute('ari
 
 
 <style id="unified-classroom-settings-style">
+html body dialog#classroom-settings-panel .clock-announcement-settings {
+  min-inline-size: 0;
+  margin: 14px 0;
+  padding: 4px 10px 10px;
+  border: 1px solid #9dbdb2;
+  border-radius: 7px;
+}
+#classroom-settings-panel .clock-announcement-settings legend {
+  padding-inline: 4px;
+  font-weight: 700;
+}
+#classroom-settings-panel .clock-announcement-schedule {
+  min-inline-size: 0;
+  margin: 4px 0;
+  padding: 0 0 0 12px;
+  border: 0;
+}
+#classroom-settings-panel .clock-announcement-schedule:disabled { opacity: .6; }
+html body dialog#classroom-settings-panel .classroom-setting-field.clock-announcement-toggle {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+html body dialog#classroom-settings-panel .clock-announcement-toggle input[type="checkbox"] {
+  appearance: auto !important;
+  flex: 0 0 16px;
+  width: 16px !important;
+  min-width: 16px !important;
+  height: 16px !important;
+  min-height: 16px !important;
+  margin: 0 !important;
+}
+#classroom-settings-panel .clock-announcement-settings small { display: block; }
+#classroom-settings-panel .clock-announcement-settings [role="status"]:not(:empty) { margin-bottom: 6px; }
 html body #presentation-toolbar>:is(#rail-font-menu,#phase-chime-toggle,#classroom-backup-control,#increase-material-text){display:none!important}
 #classroom-settings-toggle{width:40px;height:44px;min-height:44px;padding:5px;border:1px solid var(--site-border,#6ccfbd);border-radius:6px;background:var(--site-tint,#e1f5ef);color:var(--site-ink,#043353);font:26px Arial;cursor:pointer;order:-110!important}
 html body dialog#classroom-settings-panel{position:fixed!important;inset:12px 64px auto auto!important;width:min(330px,calc(100vw - 80px))!important;max-width:calc(100vw - 80px)!important;height:auto!important;max-height:calc(100dvh - 24px)!important;min-height:0!important;margin:0!important;padding:14px!important;overflow:auto!important;border:2px solid #135e68!important;border-radius:10px!important;background:#fcfefd!important;color:#043353!important;box-shadow:0 8px 28px #0004!important;transform:none!important;font:16px/1.4 Arial!important;box-sizing:border-box!important}
