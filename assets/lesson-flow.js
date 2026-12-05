@@ -290,13 +290,7 @@ const websiteThemes={
  nycps:{name:'NYC Public Schools',objective:'#232F64',accent:'#232F64',tint:'#EDF2FA',surface:'#FFFFFF',border:'#789DD2',ink:'#232F64'},
  nexusLogo:{name:'Brooklyn Nexus · Logo',objective:'#052F4F',accent:'#135E68',tint:'#E1F5EF',surface:'#F9FAFA',border:'#6ECFBD',ink:'#052F4F',pink:'#ED69A8'},
  classic:{name:'Purple & Blue'},
- hsbc:{name:'HSBC · Red & White',objective:'#83000A',accent:'#DB0011',tint:'#FBEAEC',surface:'#FFFFFF',border:'#D8A1A6',ink:'#333333'},
- nyufcu:{name:'NYU FCU · Green & Purple',objective:'#73308A',accent:'#04723D',tint:'#EAF3EC',surface:'#FCFAFD',border:'#ADC4B5',ink:'#34213E'},
  brooklynNexus:{name:'Brooklyn Nexus · Burgundy & Teal',objective:'#721A31',accent:'#258476',tint:'#E2F3EF',surface:'#FDF7DF',border:'#8DB9B0',ink:'#131838'},
- usbank:{name:'U.S. Bank · Navy & Red',objective:'#00004E',accent:'#CF2A36',tint:'#EBEFF6',surface:'#F1F5FB',border:'#AFB7CF',ink:'#00004E'},
- chase:{name:'Chase · Blue & White',objective:'#005EB8',accent:'#005EB8',tint:'#E5F0FC',surface:'#FFFFFF',border:'#9FBDE0',ink:'#101820'},
- citi:{name:'Citi · Blue & Red',objective:'#002A54',accent:'#D60000',tint:'#E7F1FA',surface:'#FFFFFF',border:'#A9C2DA',ink:'#0E2A48'},
- bankOfAmerica:{name:'Bank of America · Red & Blue',objective:'#012169',accent:'#C41230',tint:'#E7EFF9',surface:'#FFFFFF',border:'#AABBD7',ink:'#012169'},
 
  ocean:{name:'Ocean Blue',objective:'#155381',accent:'#195881',tint:'#e2f2fc',surface:'#f5faff',border:'#91b7d1',ink:'#163b59'},
  schoolTeal:{name:'Brooklyn Nexus · Teal & Sage',objective:'#074B61',accent:'#075569',tint:'#DCE6D9',surface:'#F6F3E8',border:'#9CB3A5',ink:'#163D43'},
