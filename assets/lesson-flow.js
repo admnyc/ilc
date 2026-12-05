@@ -4091,22 +4091,6 @@ function makeWebToolFloatButton(panel){
   syncWebToolsDock();
  });return button;
 }
-function closeBrowserPane(){
- $('browser-pane-fallback')?.remove();syncWebToolsDock();
-}
-function browserPaneFallback(){
- closeBrowserPane();
- if(document.body.classList.contains('writing-board-docked'))closeWritingBoard();
- if(document.body.classList.contains('calculator-docked')||document.body.classList.contains('calculator-screen-expanded'))closeCalculator();
- const panel=document.createElement('section');panel.id='browser-pane-fallback';panel.className='web-tool-panel';panel.setAttribute('aria-label','Browser');
- panel.style.cssText='';
- const header=document.createElement('div');header.className='web-tool-header';
- const title=document.createElement('span');title.textContent='Browser';title.style.flex='1';
- const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Close browser');close.style.cssText='width:34px;height:32px;font-size:23px;cursor:pointer';close.addEventListener('click',closeBrowserPane);
- const frame=document.createElement('iframe');frame.title='Browser with address bar';frame.style.cssText='flex:1;width:100%;min-height:0;border:0';
- header.append(title,makeWebToolFloatButton(panel),close);panel.append(header,frame);ensureWebToolsDock().appendChild(panel);syncWebToolsDock();enableFloatingControls(panel,header);panel.querySelector('[data-web-float]').click();
- return {document:frame.contentDocument,focus:()=>frame.focus()};
-}
 let popoutStackLevel=1600;
 function highlightPopout(panel){panel.classList.add('prominent-popout');if(window.raiseClassroomPopout)window.raiseClassroomPopout(panel);else panel.style.setProperty('z-index',String(++popoutStackLevel),'important');}
 function pane3ToolLayer(){
@@ -4517,20 +4501,57 @@ function installTeachHubTab(){
  }
 }
 function openBrowserPopout(){
- const initial=selectedLesson?.url||AUTO_SETTINGS[key()]?.lesson||'https://accessim.org/hs';
- const popup=browserPaneFallback();
- try{
-  const doc=popup.document;doc.open();
-  doc.write('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lesson Browser</title><style>*{box-sizing:border-box}html,body{height:100%;margin:0;font:16px Arial,sans-serif;color:#173c5b}body{display:flex;flex-direction:column}form{display:flex;gap:6px;padding:8px;background:#edf6f1;border-bottom:1px solid #93badc;flex:none}input{flex:1;min-width:0;width:100%;padding:8px;border:1px solid #93badc;border-radius:5px;font:16px Arial}button,a{padding:8px;border:1px solid #93badc;border-radius:5px;background:#fff;color:#173c5b;font:700 14px Arial;text-decoration:none;cursor:pointer}#browser-help{padding:5px 8px;font-size:12px;background:#f7fbff;flex:none}#browser-error{margin:0;padding:5px 8px;color:#a21e1e}#browser-error:empty{display:none}iframe{display:block;flex:1;width:100%;min-height:0;border:0}</style></head><body><form id="browser-address-form"><input id="browser-address" type="text" inputmode="url" aria-label="Web address" placeholder="Enter a web address" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="submit">Go</button><button type="button" id="browser-reload" aria-label="Reload page" title="Reload page">↻</button><a id="browser-open-tab" target="_blank" rel="noopener noreferrer" title="Open in a regular browser tab" aria-label="Open in a regular browser tab">↗</a></form><div id="browser-help">If a website does not display here, use ↗ to open it in a regular tab.</div><p id="browser-error" role="status"></p><iframe id="browser-page" title="Web page" allowfullscreen></iframe><\/body></html>');
-  doc.close();
-  const address=doc.getElementById('browser-address'),frame=doc.getElementById('browser-page'),external=doc.getElementById('browser-open-tab'),error=doc.getElementById('browser-error');
-  const navigate=value=>{try{const url=browserAddress(value);address.value=url;frame.src=url;external.href=url;error.textContent='';}catch(e){error.textContent=e.message;address.focus();}};
-  doc.getElementById('browser-address-form').addEventListener('submit',event=>{event.preventDefault();navigate(address.value);});
-  doc.getElementById('browser-reload').addEventListener('click',()=>navigate(address.value));
-  frame.addEventListener('load',()=>{try{const current=frame.contentWindow.location.href;if(current&&current!=='about:blank'){address.value=current;external.href=current;}}catch(e){/* Cross-origin pages retain the entered destination. */}});
-  navigate(initial);popup.focus();setTimeout(()=>{try{popup.focus();}catch(e){}},150);
- }catch(e){$('workspace-message').textContent='Close the browser panel and try Open Browser again.';}
+ let panel=$('browser-tool-pane');
+ if(!panel){
+  panel=document.createElement('section');
+  panel.id='browser-tool-pane';
+  panel.className='web-tool-panel';
+  panel.setAttribute('aria-label','Browser');
+  panel.innerHTML=`<header class="web-tool-header">
+   <strong>Browser</strong><button type="button" data-close aria-label="Close browser">×</button>
+  </header>
+  <form class="web-tool-address">
+   <input type="text" inputmode="url" aria-label="Web address" placeholder="Enter a web address" autocomplete="off" autocapitalize="none" spellcheck="false">
+   <button type="submit">Go</button>
+   <button type="button" data-reload aria-label="Reload page" title="Reload page">↻</button>
+   <a target="_blank" rel="noopener noreferrer" title="Open in a regular browser tab" aria-label="Open in a regular browser tab">↗</a>
+  </form>
+  <p class="web-tool-help">If a website does not display here, use ↗ to open it in a regular tab.</p>
+  <p class="web-tool-help" role="status"></p>
+  <iframe title="Web page" allowfullscreen></iframe>`;
+  const launch=$('open-browser');
+  const address=panel.querySelector('input'),frame=panel.querySelector('iframe');
+  const external=panel.querySelector('a'),error=panel.querySelector('[role="status"]');
+  const navigate=value=>{
+   try{
+    const url=browserAddress(value);
+    address.value=frame.src=external.href=url;
+    error.textContent='';
+   }catch(e){error.textContent=e.message;address.focus();}
+  };
+  panel.querySelector('form').addEventListener('submit',event=>{event.preventDefault();navigate(address.value);});
+  panel.querySelector('[data-reload]').addEventListener('click',()=>navigate(address.value));
+  panel.querySelector('[data-close]').addEventListener('click',()=>{
+   panel.remove();
+   launch.setAttribute('aria-expanded','false');
+   launch.focus({preventScroll:true});
+  });
+  frame.addEventListener('load',()=>{
+   try{
+    const current=frame.contentWindow.location.href;
+    if(current&&current!=='about:blank')address.value=external.href=current;
+   }catch(e){/* Cross-origin pages retain the entered destination. */}
+  });
+  const host=$('nexus-overview-framing')||document.body;
+  host.append(panel);
+  window.dockNexusLessonPopout?.(panel);
+  navigate(selectedLesson?.url||AUTO_SETTINGS[key()]?.lesson||'https://accessim.org/hs');
+  launch.setAttribute('aria-expanded','true');
+ }
+ window.revealNexusLessonPopout?.(panel);
 }
+$('open-browser').setAttribute('aria-controls','browser-tool-pane');
+$('open-browser').setAttribute('aria-expanded','false');
 $('open-browser').addEventListener('click',openBrowserPopout);
 function openOriginalTeacherGuide(){
  if(!selectedLesson)return;
@@ -4853,50 +4874,6 @@ function updateFaceClock(){
  $('face-clock-flow-progress').style.width=lesson.progress+'%';
  $('face-clock-dialog').setAttribute('aria-label','Classroom clock: '+clockFmt.format(now)+' New York time');
 }
-let faceClockDrag=null,faceClockManualPosition=null;
-function clampFaceClockPosition(x,y,width,height,minTop,viewportWidth,viewportHeight){
- return {left:Math.max(0,Math.min(x,Math.max(0,viewportWidth-width))),top:Math.max(minTop,Math.min(y,Math.max(minTop,viewportHeight-height)))};
-}
-const faceClockHandle=$('face-clock-dialog').querySelector('.face-clock-header');
-faceClockHandle.title='Drag to move the clock';
-faceClockHandle.addEventListener('pointerdown',event=>{
- if(event.button!==0||event.target.closest('button'))return;
- const box=$('face-clock-dialog').getBoundingClientRect();
- faceClockDrag={id:event.pointerId,x:event.clientX,y:event.clientY,left:box.left,top:box.top};
- faceClockHandle.setPointerCapture(event.pointerId);event.preventDefault();
-});
-faceClockHandle.addEventListener('pointermove',event=>{
- if(!faceClockDrag||event.pointerId!==faceClockDrag.id)return;
- const dialog=$('face-clock-dialog'),box=dialog.getBoundingClientRect();
- const minTop=Math.max(8,$('learning-header').getBoundingClientRect().bottom+8);
- faceClockManualPosition=clampFaceClockPosition(faceClockDrag.left+event.clientX-faceClockDrag.x,faceClockDrag.top+event.clientY-faceClockDrag.y,box.width,box.height,minTop,window.innerWidth,window.innerHeight);
- dialog.style.left=faceClockManualPosition.left+'px';dialog.style.top=faceClockManualPosition.top+'px';
-});
-function stopFaceClockDrag(event){if(faceClockDrag&&event.pointerId===faceClockDrag.id)faceClockDrag=null;}
-faceClockHandle.addEventListener('pointerup',stopFaceClockDrag);
-faceClockHandle.addEventListener('pointercancel',stopFaceClockDrag);
-faceClockHandle.addEventListener('lostpointercapture',()=>{faceClockDrag=null;});
-function positionFaceClock(){
- const dialog=$('face-clock-dialog');if(!dialog.open||dialog.dataset.freePosition==='true')return;
- const header=$('learning-header').getBoundingClientRect();
- const flow=$('lesson-flow-pane').getBoundingClientRect();
- const viewportHeight=window.visualViewport?.height||window.innerHeight||800;
- const desiredTop=Math.max(8,Math.ceil(header.bottom)+8);
- // If the header leaves too little space, let the clock start higher instead of clipping its bottom.
- const top=0;
- const viewport=window.visualViewport?.width||window.innerWidth||1000;
- const leftEdge=Math.min(Math.max(8,flow.right+12),Math.max(8,viewport-240));
- const availableWidth=Math.max(160,viewport-leftEdge-8);
- const width=Math.min(620,availableWidth);
- const height=Math.max(120,viewportHeight);
- dialog.style.top=top+'px';dialog.style.left=(leftEdge+(availableWidth-width)/2)+'px';
- dialog.style.width=width+'px';dialog.style.height=height+'px';dialog.style.maxHeight=height+'px';
- dialog.style.setProperty('--clock-space',height+'px');highlightPopout(dialog);
- if(faceClockManualPosition){const box=dialog.getBoundingClientRect();faceClockManualPosition=clampFaceClockPosition(faceClockManualPosition.left,faceClockManualPosition.top,box.width,box.height,top,viewport,viewportHeight);dialog.style.left=faceClockManualPosition.left+'px';dialog.style.top=faceClockManualPosition.top+'px';}
-}
-window.addEventListener('resize',positionFaceClock);
-window.visualViewport?.addEventListener('resize',positionFaceClock);
-if(typeof ResizeObserver!=='undefined'){const clockHeaderObserver=new ResizeObserver(positionFaceClock);clockHeaderObserver.observe($('learning-header'));}
 function closeFaceClock(){
  if(faceClockTimer!==null){clearInterval(faceClockTimer);faceClockTimer=null;}
  if($('face-clock-dialog').open)$('face-clock-dialog').close();
@@ -4906,10 +4883,12 @@ $('open-face-clock').addEventListener('click',()=>{
  closePresentationLessonMenu();
  updateFaceClock();
  if(!$('face-clock-dialog').open)$('face-clock-dialog').show();
- positionFaceClock();
+ window.dockNexusLessonPopout?.($('face-clock-dialog'));
+ window.revealNexusLessonPopout?.($('face-clock-dialog'));
  if(faceClockTimer===null)faceClockTimer=setInterval(updateFaceClock,1000);
  $('close-face-clock').focus();
 });
+$('close-face-clock').setAttribute('aria-label','Close classroom clock');
 $('close-face-clock').addEventListener('click',closeFaceClock);
 $('face-clock-dialog').addEventListener('cancel',event=>{event.preventDefault();closeFaceClock();});
 $('face-clock-dialog').addEventListener('close',()=>{if(faceClockTimer!==null){clearInterval(faceClockTimer);faceClockTimer=null;}});
@@ -5964,7 +5943,7 @@ function enableFloatingControls(panel,handle){
   if(panel.hasAttribute('data-nexus-floating'))panel.dataset.userPosition='true';
   else if(panel.id==='class-shoutout-pane')moveToolToLayer(panel,pane2ToolLayer());
   panel.dataset.freePosition='true';if(!panel.hasAttribute('data-nexus-floating'))panel.dataset.popoutPlacement='float';syncToolPane3();panel.dataset.paneDefaultApplied='true';const placement=panel.querySelector('.popout-placement-toggle');if(placement){placement.textContent=panel.id==='class-shoutout-pane'?'Expand':'Back to Pane 3';placement.setAttribute('aria-pressed','true');}delete panel.dataset.fullHeightDefault;if(promote)highlightPopout(panel);
-  if(panel.id==='browser-pane-fallback'||panel.id==='youtube-tool-pane'||panel.id==='student-tools-pane')syncWebToolsDock();
+  if(panel.id==='youtube-tool-pane'||panel.id==='student-tools-pane')syncWebToolsDock();
   if(panel.id==='calculator-dialog')requestAnimationFrame(()=>{fitCalculatorViewport();});
   if(panel.id==='notes-panel')requestAnimationFrame(renderBoard);
   if(panel.id==='materials-dialog'){finishAnnotationInput();requestAnimationFrame(()=>{renderAnchoredInk();});}
@@ -6012,7 +5991,7 @@ window.installNexusFloatingControls=panel=>{
 };
 
 function installFloatingControls(){
- const tools=[['#class-shoutout-pane','.web-tool-header'],['#lesson-written-solution','.web-tool-header'],['#lesson-long-division','.web-tool-header'],['#materials-dialog','.viewer-head'],['#calculator-dialog','.calculator-header'],['#notes-panel','#notes-handle'],['#student-tools-pane','.student-tools-bar'],['#browser-pane-fallback','.web-tool-header'],['#youtube-tool-pane','.web-tool-header'],['#framing-dialog','.framing-dialog-header'],['#face-clock-dialog','.face-clock-header'],['#vocabulary-dialog','.vocabulary-dialog-header'],['#staff-work-dialog','h2'],['#presentation-lesson-panel','.presentation-lesson-note']];
+ const tools=[['#class-shoutout-pane','.web-tool-header'],['#lesson-written-solution','.web-tool-header'],['#lesson-long-division','.web-tool-header'],['#materials-dialog','.viewer-head'],['#calculator-dialog','.calculator-header'],['#notes-panel','#notes-handle'],['#student-tools-pane','.student-tools-bar'],['#youtube-tool-pane','.web-tool-header'],['#framing-dialog','.framing-dialog-header'],['#vocabulary-dialog','.vocabulary-dialog-header'],['#staff-work-dialog','h2'],['#presentation-lesson-panel','.presentation-lesson-note']];
  for(const [selector,handleSelector]of tools){const panel=document.querySelector(selector);if(panel){enableFloatingControls(panel,panel.querySelector(handleSelector));preparePane3Popout(panel);}}
  syncToolPane3();
 }
