@@ -4547,6 +4547,48 @@ function openOriginalTeacherGuide(){
  if(!popup){alert('Please allow pop-ups for Lesson Flow, then try again.');return;}
  try{popup.focus();}catch(e){}
 }
+const DELIVERY_ROUTINE_MODELING = {
+ 'Notice and Wonder':'Point to one detail in the activity and model turning an observation into a mathematical question',
+ 'Math Talk':'Think aloud through a short mental calculation and explain why you chose that strategy',
+ 'Which One Doesn’t Belong?':'Choose one item and model justifying the choice with a mathematical property',
+ 'Think Pair Share':'Model a brief explanation a student could share with a partner',
+ mlr1:'Share a brief first draft and demonstrate how a partner’s question can lead to a more precise revision',
+ mlr2:'Record a student phrase or sketch where everyone can see it and connect it to the mathematical language students need',
+ mlr3:'Model how to identify an unclear step and ask what evidence would make it valid',
+ mlr4:'Demonstrate how to ask a partner for one missing piece of information and explain why you need it',
+ mlr5:'Think aloud while turning one detail from the context into a mathematical question',
+ mlr6:'Model the three reads by focusing first on the situation, then on the quantities, and finally on the question',
+ mlr7:'Put two approaches side by side and show where the same quantity or relationship appears in each',
+ mlr8:'Model explaining a decision and restating or pressing for a partner’s reasoning using a sentence frame'
+};
+
+const DELIVERY_OTHER_ROUTINES = {
+ '5 Practices':['Anticipate likely strategies and monitor students as they work', 'Select and sequence student solutions, then connect them to the objective.'],
+ 'Analyze It':['Model how to check one claim or step against the information in the task', 'Ask students to use evidence to explain which parts of the reasoning are valid or need revision.'],
+ 'Aspects of Mathematical Modeling':['Model how to name one assumption or identify a relevant quantity in the situation', 'Ask students to explain how their choices affect the model and whether its result makes sense in context.'],
+ 'Card Sort':['Place one card and explain the mathematical feature that supports its placement', 'Have students justify their categories and use a disputed placement to clarify the defining features.'],
+ 'Construct It':['Demonstrate the first construction step and explain what it preserves or guarantees', 'Have students compare constructions and justify how each meets the conditions.'],
+ 'Draw It':['Sketch and label one feature from the task, explaining what it represents', 'Ask students to use their diagrams to explain a relationship they need for the task.'],
+ 'Extend It':['Model how to vary one condition or try a new case using the same idea', 'Have students explain what still holds and where the original reasoning needs to change.'],
+ 'Fit It':['Show how to try one candidate and check it against a condition in the task', 'Have students justify how their chosen fit satisfies the relevant conditions.'],
+ 'Graph It':['Model how to place and interpret one point from the task on labeled axes', 'Have students use the graph to explain the relationship it represents.'],
+ 'Poll the Class':['Pose the activity question and collect an initial response from each student', 'Invite students with different responses to explain their reasoning, then clarify what the responses show about the objective.'],
+ 'Take Turns':['Model one turn that includes both a decision and the reason for it', 'Have partners alternate moves, check each other’s reasoning, and share a decision that helped them solve the task.'],
+ 'Which Three Go Together?':['Model how to name a shared feature that could link three items', 'Have students justify their groupings and compare the mathematical properties behind different choices.']
+};
+
+function deliveryRoutineNarration(routine,customDemonstration){
+ if(!routine)return customDemonstration;
+ const code=routine.match(/^MLR\d+/i)?.[0].toLowerCase();
+ const details=INSTRUCTIONAL_ROUTINES[code]||Object.values(INSTRUCTIONAL_ROUTINES).find(item=>item.name===routine);
+ const [modeling,synthesis]=DELIVERY_OTHER_ROUTINES[routine]||[];
+ const model=DELIVERY_ROUTINE_MODELING[code||routine]||modeling;
+ const demonstration=customDemonstration||(model?model+'.':'Model the first move of the routine with the activity prompt.');
+ const studentDirections=details?.steps?'Give students these directions. “'+details.steps+'”':'';
+ const debrief=synthesis||details?.synthesis||'Use students’ work to explain the mathematics behind their decisions.';
+ return ['Use '+routine+'.',demonstration,studentDirections,debrief,'Connect what students did in the routine to the lesson objective. Ask them to carry that reasoning into Practice & Apply.'].filter(Boolean).join(' ');
+}
+
 function printLessonPlan(){
  if(!selectedLesson)return;
  const old=document.getElementById('nexus-print-center');if(old){old.remove();return;}
@@ -4601,7 +4643,7 @@ function printLessonPlan(){
  const categories=window.getCurrentLessonStandards?.().categories||{};check('Standards',Object.entries(categories).map(([cat,codes])=>'<p><b>'+escape(cat)+'</b>: '+codes.map(c=>escape(c)+' — '+escape(typeof STANDARD_DESCRIPTIONS!=='undefined'?STANDARD_DESCRIPTIONS[c]||'': '')).join('<br>')+'</p>').join(''));
  check('Essential Questions',escape(text('essential-question-text')),false);
  check('Enduring Understanding',escape(text('enduring-understanding-text')),false);
-  const includeDelivery=check('Lesson Delivery','',false);
+ const includeDelivery=check('Lesson Delivery','',false);
  const deliveryOptions=make('div','',bodyOptions);deliveryOptions.className='nexus-print-fields';
  const deliveryRoutine=make('select','',make('label','Delivery routine',deliveryOptions));
  const availableRoutines=classMode.mode==='assessment'?[]:(currentRoutineContext().routines||[]);
@@ -4609,7 +4651,7 @@ function printLessonPlan(){
  for(const routine of availableRoutines)deliveryRoutine.add(new Option(routine,routine));
  if(availableRoutines.length===1)deliveryRoutine.value=availableRoutines[0];
  const routineDemo=make('textarea','',make('label','Routine demonstration (optional)',deliveryOptions));
- routineDemo.rows=2;routineDemo.placeholder='Describe how you will model the routine.';
+ routineDemo.rows=2;routineDemo.placeholder='Override how you will model the selected routine.';
  for(const field of [deliveryRoutine,routineDemo])field.style.cssText='display:block;width:100%;padding:6px';
  const syncDeliveryOptions=()=>{deliveryOptions.hidden=!includeDelivery.checked;};
  includeDelivery.addEventListener('change',syncDeliveryOptions);
@@ -4629,7 +4671,7 @@ function printLessonPlan(){
  if(classMode.mode==='assessment')make('p','Assessment questions are not automatically imported. Add authorized questions below.');
  else for(const [section,selector] of [['lesson','.im-c-card--lesson[id^="activity-"]'],['practice','.im-c-card--problem'],['cooldown','.native-cooldown']]){if(typeof record[section]!=='string')continue;const doc=new DOMParser().parseFromString(record[section],'text/html');for(const [i,node] of [...doc.querySelectorAll(selector)].entries()){const title=node.querySelector('h3,h2')?.textContent.trim()||section+' '+(i+1);const g=group(section);const l=make('label','',g.grid);const c=document.createElement('input');c.type='checkbox';c.checked=true;g.items.push(c);c.onchange=g.sync;const actual=node.querySelector('.im-c-card__heading, .im-c-card__title, h4')?.textContent.trim();const display=actual&&actual!==title?title+' — '+actual:title+(section==='lesson'&&/^Activity$/i.test(title)?' '+(i+1):'');l.append(c,document.createTextNode(' '+display));const clone=node.cloneNode(true);const answers=[...clone.querySelectorAll('.teacher-answer-content')].map(n=>n.innerHTML);clone.querySelectorAll('.teacher-answer-content,button,script,iframe,form,style').forEach(n=>n.remove());clone.querySelectorAll('details').forEach(n=>{if(/teacher answer|solution/i.test(n.querySelector('summary')?.textContent||''))n.remove();});const ordinal=node.querySelector('.im-c-card-heading__ordinal-title')?.textContent.trim()||String(i+1);clone.querySelectorAll('.im-c-card-heading,.im-c-card__heading,.screenreader-only').forEach(n=>n.remove());clone.querySelectorAll('img').forEach(n=>n.loading='eager');problems.push({title:display,ordinal,section,html:clone.outerHTML,answers,c});}}
  if(!problems.length)make('p','No archived selectable problems available for this lesson.',activities);
- const bulk=make('div','',activities);activities.insertBefore(bulk,list);bulk.style.cssText='display:flex;gap:8px;margin:6px 0';for(const [label,value] of [['Select all',true],['Clear all',false]]){const btn=make('button',label,bulk);btn.type='button';btn.onclick=()=>{entries.forEach(x=>x.c.checked=value);problems.forEach(x=>x.c.checked=value);Object.values(groups).forEach(g=>g.sync());};}const printLayout=section('Print Layout');
+ const bulk=make('div','',activities);activities.insertBefore(bulk,list);bulk.style.cssText='display:flex;gap:8px;margin:6px 0';for(const [label,value] of [['Select all',true],['Clear all',false]]){const btn=make('button',label,bulk);btn.type='button';btn.onclick=()=>{entries.forEach(x=>x.c.checked=value);problems.forEach(x=>x.c.checked=value);Object.values(groups).forEach(g=>g.sync());syncDeliveryOptions();};}const printLayout=section('Print Layout');
  const iconsLabel=make('label','',printLayout);
  iconsLabel.style.cssText='display:flex;align-items:center;margin-bottom:8px';
  const sectionIcons=make('input','',iconsLabel);
@@ -4680,22 +4722,30 @@ function printLessonPlan(){
  const sections=layoutHeading+selectedSections.filter(x=>!headingFields.has(x.label)&&!inRightColumn(x)).map(renderSection).join('');
  const renderDelivery=()=>{
   if(!includeDelivery.checked)return '';
-  const selectedTitles=(section)=>problems.filter(p=>p.c.checked&&p.section===section&&!(section==='lesson'&&/^warm[- ]up\b/i.test(p.title))).map(p=>p.title);
+  const selectedTitles=section=>problems.filter(problem=>problem.c.checked&&problem.section===section&&!(section==='lesson'&&/^warm[- ]up\b/i.test(problem.title))).map(problem=>problem.title);
   const activity=selectedTitles('lesson');
   const practice=selectedTitles('practice');
-  const routine=deliveryRoutine.value;
-  const code=routine.match(/^MLR\d+/i)?.[0].toLowerCase();
-  const routineDetails=INSTRUCTIONAL_ROUTINES[code]||Object.values(INSTRUCTIONAL_ROUTINES).find(item=>item.name.toLowerCase()===routine.toLowerCase());
-  const demonstration=routineDemo.value.trim()||routineDetails?.steps||'Model the first move with the class, then have partners repeat it and explain their reasoning.';
+  const routineNarration=deliveryRoutineNarration(deliveryRoutine.value,routineDemo.value.trim());
   const objective=printedObjective();
   const question=text('essential-question-text');
   const understanding=text('enduring-understanding-text');
   const lines=[
-   ['Preview the Cool Down · 2 min','Present the Cool Down. Ask students to read the prompt, review the details, and identify what they will need to show. Save solving it for lesson closure.'],
-   ['Lesson Overview','Ask students to read the overview, discuss a key idea with a partner, and share it with the class. '+(objective?'Connect their ideas to the objective. “'+objective+'” ':'')+(question?'Pose the essential question. “'+question+'”':'')],
-   ['Activity · 15 min',(activity.length?'Launch '+activity.join('; ')+'.':'Launch the activity you selected for the lesson.')+' '+(routine?'Use '+routine+'. ':'')+demonstration],
-   ['Practice & Apply',(practice.length?'Assign '+practice.join('; ')+'.':'Assign the practice you selected for the lesson.')+' Ask students to explain how their work demonstrates the objective.'],
-   ['Lesson Closure','Return to the Cool Down and have students complete it independently. '+(question?'Revisit the essential question using evidence from their work. ':'')+(understanding?'Connect their responses to the enduring understanding. “'+understanding+'”':'Ask students to explain the key idea they can carry forward.')]
+   ['Preview the Cool Down · 2 min','Present the Cool Down. Ask students to read the prompt, review the details, and identify what they will need to show. Have them solve it during lesson closure.'],
+   ['Lesson Overview',[
+    'Ask students to read the overview, discuss a key idea with a partner, and share it with the class.',
+    objective&&'Connect their ideas to the objective. “'+objective+'”',
+    question&&'Pose the essential question. “'+question+'”'
+   ].filter(Boolean).join(' ')],
+   ['Activity & Synthesis · 15 min',[
+    activity.length?'Launch '+activity.join(' and ')+'.':'Launch the activity you selected for the lesson.',
+    routineNarration
+   ].filter(Boolean).join(' ')],
+   ['Practice & Apply',(practice.length?'Assign '+practice.join(' and ')+'. ':'Assign the practice you selected for the lesson. ')+'Ask students to explain how their work demonstrates the objective.'],
+   ['Lesson Closure',[
+    'Return to the Cool Down and have students complete it independently.',
+    question&&'Revisit the essential question using evidence from their work.',
+    understanding?'Connect their responses to the enduring understanding. “'+understanding+'”':'Ask students to explain the key idea they can carry forward.'
+   ].filter(Boolean).join(' ')]
   ];
   return '<section class="print-lesson-delivery"><h2>'+icon('Lesson Narration')+'Lesson Delivery</h2><ol>'+lines.map(([label,content])=>'<li><strong>'+escape(label)+'</strong><p>'+escape(content)+'</p></li>').join('')+'</ol></section>';
  };
