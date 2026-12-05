@@ -541,15 +541,24 @@
     return 0;
   }
 
+  function lessonRightEdge() {
+    const rail = document.getElementById('presentation-toolbar');
+    if (!rail || getComputedStyle(rail).visibility !== 'visible') return innerWidth;
+    const rect = rail.getBoundingClientRect();
+    return rect.width && rect.height > rect.width && rect.left > 0 ? Math.min(innerWidth,rect.left) : innerWidth;
+  }
+
   function position(state, left, top = objectiveBottom()) {
     const inset = 8;
-    const width = Math.min(state.preferredWidth,innerWidth-2*inset);
-    const x = Math.max(inset, Math.min(left, innerWidth - width - inset));
+    const right = lessonRightEdge() - inset;
+    const maxWidth = Math.max(1,right - inset);
+    const width = Math.min(state.preferredWidth,maxWidth);
+    const x = Math.max(inset,Math.min(left,right - width));
     const y = Math.max(0, Math.min(top, innerHeight - Math.min(180,innerHeight)));
     const availableHeight = innerHeight - y;
     apply(state, {position:'fixed',left:x+'px',top:y+'px',right:'auto',bottom:'auto',margin:'0',transform:'none',
       width:width+'px',height:Math.min(state.preferredHeight ?? availableHeight,availableHeight)+'px',
-      'max-width':(innerWidth-x-inset)+'px','max-height':availableHeight+'px'});
+      'min-width':Math.min(300,maxWidth)+'px','max-width':(right-x)+'px','max-height':availableHeight+'px'});
     if (state.stretch) {
       const stretched = y === 0;
       state.stretch.setAttribute('aria-pressed',String(stretched));
@@ -710,8 +719,9 @@
     }
     installWindowControls(state);
     apply(state,{'box-sizing':'border-box',resize:'both',
-      'min-width':'min(300px,calc(100vw - 16px))','min-height':'min(180px,100vh)'});
-    position(state,(innerWidth-Math.min(innerWidth-16,state.preferredWidth))/2);
+      'min-height':'min(180px,100vh)'});
+    const rightEdge = lessonRightEdge();
+    position(state,(rightEdge-Math.min(rightEdge-16,state.preferredWidth))/2);
     observeWindowSize(state);
     if (panel.matches(printSelector) && !state.label) panel.setAttribute('aria-label','Print Lesson Plan');
     lockBackground(state);
