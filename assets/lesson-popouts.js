@@ -370,6 +370,21 @@
     `;
   }
 
+  const widthControlStyles = `
+    .nexus-focus-width {
+      display:inline-flex!important;align-items:center;gap:5px;flex:0 1 auto;
+      min-width:0;max-width:100%;margin:0;padding:2px 4px;
+      color:#173451;background:#fff;border:1px solid #91b7c0;border-radius:6px;
+      font:600 13px/1.2 Arial,sans-serif;white-space:nowrap;
+    }
+    .nexus-focus-width input[type="range"] {
+      appearance:auto!important;width:clamp(48px,9vw,100px)!important;min-width:32px!important;
+      height:28px!important;min-height:0!important;margin:0!important;padding:0!important;
+      flex:1 1 auto;accent-color:#258476;cursor:ew-resize;
+    }
+    .nexus-focus-width-value { min-width:6ch;text-align:end;font-variant-numeric:tabular-nums }
+  `;
+
   const titlebars = ':scope>header,:scope>.web-tool-header,:scope>.calculator-header,' +
     ':scope>.student-tools-bar,:scope>.standard-handle,:scope>.objective-vocabulary-header,' +
     ':scope>.lesson-popout-titlebar,:scope>.vocabulary-dialog-header,:scope>.equation-card-heading,' +
@@ -385,9 +400,13 @@
     }
     ${toolStyles}
     ${contentZoomStyles(scalablePanel)}
-    [data-nexus-focus-window]::backdrop {background:rgb(8 26 41 / 28%);touch-action:none}
+    ${widthControlStyles}
+    html body [data-nexus-focus-window]::backdrop {
+      background:#fff!important;touch-action:none;
+      inset:var(--focus-backdrop-top,0px) var(--focus-backdrop-right,0px) 0 var(--focus-backdrop-left,0px);
+    }
     html body [data-nexus-focus-window] .nexus-focus-titlebar {
-      cursor:grab!important;touch-action:none;user-select:none;
+      cursor:grab!important;touch-action:none;user-select:none;flex-wrap:wrap!important;
     }
     html body [data-nexus-focus-window][data-focus-dragging] .nexus-focus-titlebar {cursor:grabbing!important}
     html body [data-nexus-focus-window] .nexus-focus-sticky {
@@ -541,29 +560,52 @@
     return 0;
   }
 
-  function lessonRightEdge() {
-    const rail = document.getElementById('presentation-toolbar');
-    if (!rail || getComputedStyle(rail).visibility !== 'visible') return innerWidth;
-    const rect = rail.getBoundingClientRect();
-    return rect.width && rect.height > rect.width && rect.left > 0 ? Math.min(innerWidth,rect.left) : innerWidth;
+  function lessonBounds() {
+    function verticalRail(id) {
+      const rail = document.getElementById(id);
+      if (!rail || getComputedStyle(rail).visibility !== 'visible') return;
+      const rect = rail.getBoundingClientRect();
+      if (rect.width && rect.height > rect.width) return rect;
+    }
+    const left = verticalRail('compact-navigation-rail');
+    const right = verticalRail('presentation-toolbar');
+    return {
+      left:left && left.right < innerWidth / 2 ? Math.max(0,left.right) : 0,
+      right:right && right.left > (left?.right ?? 0) ? Math.min(innerWidth,right.left) : innerWidth
+    };
   }
 
-  function position(state, left, top = objectiveBottom()) {
-    const inset = 8;
-    const right = lessonRightEdge() - inset;
-    const maxWidth = Math.max(1,right - inset);
-    const width = Math.min(state.preferredWidth,maxWidth);
-    const x = Math.max(inset,Math.min(left,right - width));
-    const y = Math.max(0, Math.min(top, innerHeight - Math.min(180,innerHeight)));
+  function position(state, top = objectiveBottom()) {
+    const bounds = lessonBounds();
+    const left = bounds.left + 8;
+    const right = bounds.right - 8;
+    const maxWidth = Math.max(1, Math.floor(right - left));
+    const minWidth = Math.min(300,maxWidth);
+    const width = Math.min(maxWidth,Math.max(minWidth,state.preferredWidth));
+    const center = (left + right - width) / 2;
+    const x = Math.max(left,Math.min(state.manualLeft ?? center,right - width));
+    const y = Math.max(0,Math.min(top,innerHeight - Math.min(180,innerHeight)));
     const availableHeight = innerHeight - y;
-    apply(state, {position:'fixed',left:x+'px',top:y+'px',right:'auto',bottom:'auto',margin:'0',transform:'none',
+    apply(state,{position:'fixed',left:x+'px',top:y+'px',right:'auto',bottom:'auto',margin:'0',transform:'none',
       width:width+'px',height:Math.min(state.preferredHeight ?? availableHeight,availableHeight)+'px',
-      'min-width':Math.min(300,maxWidth)+'px','max-width':(right-x)+'px','max-height':availableHeight+'px'});
-    if (state.stretch) {
-      const stretched = y === 0;
-      state.stretch.setAttribute('aria-pressed',String(stretched));
-      state.stretch.title = stretched ? 'Align below objective' : 'Stretch to top of screen';
-    }
+      'min-width':minWidth+'px','max-width':maxWidth+'px','max-height':availableHeight+'px',
+      '--focus-backdrop-top':Math.max(0,objectiveBottom())+'px',
+      '--focus-backdrop-left':bounds.left+'px','--focus-backdrop-right':(innerWidth - bounds.right)+'px'});
+    state.widthInput.min = String(minWidth);
+    state.widthInput.max = String(maxWidth);
+    state.widthInput.value = String(Math.round(width));
+    state.widthInput.disabled = minWidth === maxWidth;
+    state.widthLabel.textContent = state.widthInput.value + ' px';
+    state.widthInput.setAttribute('aria-valuetext',state.widthInput.value + ' pixels');
+    const stretched = y === 0;
+    state.stretch.setAttribute('aria-pressed',String(stretched));
+    state.stretch.title = stretched ? 'Align below objective' : 'Stretch to top of screen';
+  }
+
+  function resizeWidth(state,width) {
+    state.preferredWidth = width;
+    state.manualLeft = undefined;
+    position(state,state.manualTop ? state.panel.getBoundingClientRect().top : undefined);
   }
 
   function observeWindowSize(state) {
@@ -576,9 +618,11 @@
         const value = panel.style.getPropertyValue(axis);
         const dimension = parseFloat(value);
         if (value.endsWith('px') && Number.isFinite(dimension)) {
-          if (axis === 'width') state.preferredWidth = dimension;
-          else state.preferredHeight = dimension;
-          apply(state,{[axis]:value});
+          if (axis === 'width') resizeWidth(state,dimension);
+          else {
+            state.preferredHeight = dimension;
+            apply(state,{height:value});
+          }
         } else {
           apply(state,{[axis]:geometry.get(axis).applied});
         }
@@ -629,11 +673,26 @@
     button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16M12 20V8m-5 5 5-5 5 5"/></svg>';
     dismiss.after(button);
     state.stretch = button;
+    const widthControl = doc.createElement('label');
+    widthControl.className = 'nexus-focus-width';
+    const widthInput = doc.createElement('input');
+    widthInput.type = 'range';
+    widthInput.setAttribute('aria-label','Focus width');
+    const widthLabel = doc.createElement('span');
+    widthLabel.className = 'nexus-focus-width-value';
+    widthLabel.setAttribute('aria-hidden','true');
+    widthControl.append('Width',widthInput,widthLabel);
+    button.after(widthControl);
+    state.widthControl = widthControl;
+    state.widthInput = widthInput;
+    state.widthLabel = widthLabel;
+    widthInput.addEventListener('input',() => resizeWidth(state,widthInput.valueAsNumber));
+
     button.addEventListener('click',() => {
       const bounds = panel.getBoundingClientRect();
       state.manualTop = bounds.top > 0;
       state.preferredHeight = undefined;
-      position(state,bounds.left,state.manualTop ? 0 : undefined);
+      position(state,state.manualTop ? 0 : undefined);
     });
   }
 
@@ -718,10 +777,9 @@
       state.placeholderTitle?.classList.add('nexus-focus-image-label');
     }
     installWindowControls(state);
-    apply(state,{'box-sizing':'border-box',resize:'both',
-      'min-height':'min(180px,100vh)'});
-    const rightEdge = lessonRightEdge();
-    position(state,(rightEdge-Math.min(rightEdge-16,state.preferredWidth))/2);
+    apply(state,{'box-sizing':'border-box',resize:'both',background:'#fff',
+      '--popout-paper':'#fff','min-height':'min(180px,100vh)'});
+    position(state);
     observeWindowSize(state);
     if (panel.matches(printSelector) && !state.label) panel.setAttribute('aria-label','Print Lesson Plan');
     lockBackground(state);
@@ -745,6 +803,7 @@
     bar.classList.remove('nexus-focus-titlebar','nexus-focus-sticky');
     state.placeholderTitle?.classList.remove('nexus-focus-image-label');
     state.stretch?.remove();
+    state.widthControl?.remove();
     state.temporaryClose?.remove();
     if (state.closePosition) {
       const {control,parent,next} = state.closePosition;
@@ -803,7 +862,7 @@
 
   function startDrag(event) {
     if (!active || active.drag || !event.isPrimary || event.button !== 0 || !active.bar.contains(event.target) ||
-        event.target.closest('button,a,input,select,textarea,summary,[contenteditable]')) return;
+        event.target.closest('button,a,input,select,textarea,summary,.nexus-focus-width,[contenteditable]')) return;
     const {panel,bar} = active;
     const bounds = panel.getBoundingClientRect();
     const {x,y} = pointerLocation(active,event);
@@ -818,7 +877,8 @@
     if (active?.drag?.id !== event.pointerId) return;
     active.manualTop = true;
     const {x,y} = pointerLocation(active,event);
-    position(active,x-active.drag.dx,y-active.drag.dy);
+    active.manualLeft = x - active.drag.dx;
+    position(active,y-active.drag.dy);
     event.preventDefault();
     event.stopImmediatePropagation();
   }
@@ -843,7 +903,8 @@
   window.addEventListener('resize',() => {
     if (!active?.geometry.has('left')) return;
     const bounds = active.panel.getBoundingClientRect();
-    position(active,bounds.left,active.manualTop ? bounds.top : undefined);
+    active.manualLeft = undefined;
+    position(active,active.manualTop ? bounds.top : undefined);
   });
   document.addEventListener('toggle',schedule,true);
   document.addEventListener('fullscreenchange',schedule);
@@ -891,10 +952,15 @@
     `;
     style.textContent += `
       ${contentZoomStyles('[data-nexus-focus-card]')}
+      ${widthControlStyles}
+      html body[data-nexus-focus-branch],
+      html body [data-nexus-focus-branch][data-nexus-focus-branch] {
+        background:#fff!important;
+      }
       html body [data-nexus-focus-card] .nexus-focus-titlebar {
         position:sticky!important;top:0!important;z-index:206;
         cursor:grab!important;touch-action:none;user-select:none;
-        background:var(--site-tint,#e1f5ef);
+        background:#fff;flex-wrap:wrap!important;
       }
       html body [data-nexus-focus-card] .nexus-focus-titlebar>button:is(.nexus-focus-close,.nexus-focus-stretch) {
         display:inline-grid!important;place-items:center;flex:none;
@@ -913,7 +979,7 @@
     panel.setAttribute('aria-label',title);
     updateMaterialButtons(material,true);
     apply(state,{display:'flex','flex-direction':'column',padding:'0',overflow:'hidden',
-      background:'var(--site-surface,#fff)',border:'1px solid var(--site-border,#8bbdb5)'});
+      border:'1px solid var(--site-border,#8bbdb5)'});
     requestAnimationFrame(() => {if (active === state) view.scrollTo(0,0);});
     state.restoreMaterial = () => {
       doc.removeEventListener('keydown',onEscape);
