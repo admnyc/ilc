@@ -259,6 +259,7 @@
   const focusPanels = columnTwo + ',#calculator-dialog[data-pane3-calculator]';
   const fullscreen = '[data-regents-screen],[data-equation-maximized],[data-image-expanded],' +
     '[data-visual-expanded],.illustrated-fullscreen,[data-lesson-popout-expanded]';
+  const animationPanels = '#passage-animation-panel,#box-construction-animation';
   const classroomTools = '#face-clock-dialog,#spectrum-news-column-two,#browser-tool-pane,#mathematician-feature';
   const toolStyles = `
     #browser-tool-pane {display:flex;flex-direction:column;overflow:hidden}
@@ -602,7 +603,7 @@
     active = state;
     const initial = panel.getBoundingClientRect();
     const {display,overflow} = getComputedStyle(panel);
-    const defaultWidth = panel.matches(classroomTools) ? 760 : 560;
+    const defaultWidth = panel.matches(classroomTools + ',' + animationPanels) ? 760 : 560;
     state.preferredWidth = state.native ? initial.width : Math.min(850,Math.max(defaultWidth,initial.width));
     state.role = panel.getAttribute('role');
     state.modal = panel.getAttribute('aria-modal');
@@ -695,7 +696,9 @@
     for (const panel of document.querySelectorAll(focusPanels)) installControl(panel);
     if (focused && !(focused.material ? materialIsCurrent(focused.material) : canFocus(focused.panel))) focused = undefined;
     const native = [...document.querySelectorAll('dialog:modal')].at(-1);
-    const target = native ? (native.matches(printSelector) ? native : null) : focused?.panel;
+    const requested = focused?.panel;
+    const target = native?.matches(printSelector) ? native
+      : !native || (requested && native.contains(requested)) ? requested : null;
     if (active?.panel === target) {
       if (active) lockBackground(active);
       return;

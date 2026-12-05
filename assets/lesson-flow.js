@@ -3713,7 +3713,7 @@ function restoreStudentInputs(){
  studentPicked=Array.isArray(value.picked)?value.picked.filter(name=>typeof name==='string'):[];
  $('student-names-input').value=studentNames.join('\n');
  $('student-group-size').value=String([2,3,4,5].includes(value.groupSize)?value.groupSize:3);
- if($('student-group-menu'))$('student-group-menu').querySelector('summary').textContent='👥 '+$('student-group-size').value+' ▾';
+ if($('student-group-menu'))$('student-group-menu').querySelector('summary').textContent='Group maker · '+$('student-group-size').value+' ▾';
  $('student-no-repeat').checked=value.noRepeat!==false;
 }
 function bindStudentRosterControls(){
@@ -3725,12 +3725,12 @@ function bindStudentRosterControls(){
    studentResultMemory.selectedPeriod=select.value;
    restoreStudentInputs();saveStudentResultMemory();
    renderSavedStudentResult();
-   const status=$('student-drive-status');if(status)status.textContent='';
+   setStudentRosterStatus('');
   });
  }
  if(refresh&&!refresh.dataset.bound){
   refresh.dataset.bound='true';
-  refresh.addEventListener('click',()=>{stopStudentToolAnimation();loadStudentNamesFromDrive();});
+  refresh.addEventListener('click',()=>{stopStudentToolAnimation();loadStudentNamesFromDrive({showResults:false});});
  }
  if(action&&!action.dataset.bound){
   action.dataset.bound='true';
@@ -3846,14 +3846,27 @@ function currentStudentNames(){const names=$('student-names-input')?.value.split
 function driveDownloadUrl(raw){const value=String(raw||'').trim();const m=value.match(/\/file\/d\/([A-Za-z0-9_-]+)/)||value.match(/\/spreadsheets\/d\/([A-Za-z0-9_-]+)/)||value.match(/[?&]id=([A-Za-z0-9_-]+)/);return m?'https://drive.google.com/uc?export=download&id='+m[1]:value;}
 function parseRosterCsv(text){const rows=[];let row=[],field='',quoted=false;for(let i=0;i<text.length;i++){const ch=text[i],next=text[i+1];if(ch==='"'){if(quoted&&next==='"'){field+='"';i++;}else quoted=!quoted;}else if(ch===','&&!quoted){row.push(field.trim());field='';}else if((ch==='\n'||ch==='\r')&&!quoted){if(ch==='\r'&&next==='\n')i++;row.push(field.trim());if(row.some(v=>v)){rows.push(row);}row=[];field='';}else field+=ch;}if(field||row.length){row.push(field.trim());if(row.some(v=>v))rows.push(row);}if(!rows.length)return[];const header=rows[0].map(v=>v.toLowerCase().replace(/^\ufeff/,''));const first=header.findIndex(v=>/first.?name|given.?name/.test(v));const last=header.findIndex(v=>/last.?name|surname|family.?name/.test(v));const nameCol=header.findIndex(v=>/^name$|student.?name|full.?name/.test(v));return rows.slice(1).map(r=>{const name=nameCol>=0?r[nameCol]:[first>=0?r[first]:'',last>=0?r[last]:''].filter(Boolean).join(' ');return String(name||'').trim();}).filter(Boolean);}
 function firstNameOnly(name){return String(name||'').trim().split(/\s+/)[0]||'';}
-async function loadStudentNamesFromDrive(){
- const pane=ensureStudentToolsPane(studentToolsMode),status=$('student-drive-status'),period=studentResultPeriod(),rosterSource=STUDENT_ROSTER_SOURCES[period],request=++studentRosterRequest;if(!pane||!rosterSource)return[];
- if(status)status.textContent='Updating roster…';let names=[];
+function setStudentRosterStatus(message){
+ for(const id of ['student-drive-status','student-roster-feedback']){
+  const status=$(id);
+  if(status)status.textContent=message;
+ }
+}
+async function loadStudentNamesFromDrive({showResults=true}={}){
+ if(showResults)ensureStudentToolsPane(studentToolsMode);
+ const period=studentResultPeriod(),rosterSource=STUDENT_ROSTER_SOURCES[period],request=++studentRosterRequest;
+ if(!rosterSource)return[];
+ setStudentRosterStatus('Updating roster…');
+ let names=[];
  try{const response=await fetch(driveDownloadUrl(rosterSource.url),{cache:'no-store'});if(!response.ok)throw Error('Roster unavailable');names=parseRosterCsv(await response.text());}catch(e){}
  if(request!==studentRosterRequest||period!==studentResultPeriod())return[];
- if(!names.length)names=rosterSource.fallback||[];
- if(names.length){studentNames=[...new Set(names)];const saved=studentSavedContext(period);saved.names=studentNames.slice();studentPicked=(Array.isArray(saved.picked)?saved.picked:[]).filter(name=>studentNames.map(firstNameOnly).includes(name));saved.picked=studentPicked.slice();saveStudentNames();$('student-names-input').value=studentNames.join('\n');saveStudentResultMemory();if(status)status.textContent='Roster ready from '+rosterSource.label+'. Previous results are retained.';}
- else if(status)status.textContent='No names found for this period.';
+ const downloaded=names.length>0;
+ if(!downloaded){
+  const saved=studentSavedContext(period).names;
+  names=Array.isArray(saved)&&saved.length?saved:rosterSource.fallback||[];
+ }
+ if(names.length){studentNames=[...new Set(names)];const saved=studentSavedContext(period);saved.names=studentNames.slice();studentPicked=(Array.isArray(saved.picked)?saved.picked:[]).filter(name=>studentNames.map(firstNameOnly).includes(name));saved.picked=studentPicked.slice();saveStudentNames();$('student-names-input').value=studentNames.join('\n');saveStudentResultMemory();setStudentRosterStatus(downloaded?'Roster refreshed for '+rosterSource.label+'.':'Could not refresh from Drive. Using the saved roster.');}
+ else setStudentRosterStatus('No names found for this period.');
  return studentNames;
 }
 function emphasizeStudentNames(mode){
@@ -4801,7 +4814,7 @@ function compactStudentControls(){
   group.classList.remove('strategy-tool');
   group.textContent='Open Group Maker';
   size.hidden=false;
-  const update=()=>{trigger.textContent='👥 '+select.value+' ▾';};
+  const update=()=>{trigger.textContent='Group maker · '+select.value+' ▾';};
   select.addEventListener('change',()=>{rememberStudentInputs();update();menu.open=false;group.click();});update();
   const choices=document.createElement('div');
   choices.className='student-group-number-choices';
@@ -4828,10 +4841,11 @@ function compactStudentControls(){
  const empty=$('student-input-controls')?.querySelector('.student-tools-controls');
  if(empty&&!empty.children.length)empty.remove();
 }
-function moveStudentRosterControlsToFlow(){const flow=$('lesson-flow-pane');if(!flow)return;let box=$('student-roster-controls');if(!box){box=document.createElement('div');box.id='student-roster-controls';box.setAttribute('aria-label','Roster controls');box.innerHTML='<div class="student-roster-line"><select id="student-roster-period" aria-label="Current roster period"><option value="3">Period 3 · Algebra 2</option><option value="4">Period 4 · Algebra 1</option><option value="5">Period 5 · Algebra 2</option><option value="8">Period 8 · Algebra 1</option></select><button type="button" id="student-load-drive">Refresh Roster</button></div>';const rail=$('student-strategy-tools');if(rail&&rail.parentElement===flow)rail.insertAdjacentElement('afterend',box);else flow.appendChild(box);}let inputs=$('student-input-controls');if(!inputs){inputs=document.createElement('div');inputs.id='student-input-controls';inputs.setAttribute('aria-label','Student names and grouping controls');inputs.innerHTML='<label for="student-names-input">Student Names</label><textarea id="student-names-input" spellcheck="false" placeholder="Alex\nJordan\nTaylor"></textarea><div class="student-tools-controls"><label><input type="checkbox" id="student-no-repeat" checked> No Repeats</label><label id="student-group-size-label" hidden>Students per group <select id="student-group-size"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label><button type="button" id="student-action" class="primary">Again</button></div>';box.insertAdjacentElement('afterend',inputs);}compactStudentControls();bindStudentRosterControls();const periodSelect=$('student-roster-period');if(periodSelect&&!periodSelect.dataset.memoryPeriodReady){const active=studentResultMemory.selectedPeriod||currentRosterPeriod();if(STUDENT_ROSTER_SOURCES[active])periodSelect.value=active;periodSelect.dataset.memoryPeriodReady='true';}}
-function moveStudentToolsToFlowBottom(){const flow=$('lesson-flow-pane');if(!flow)return;let rail=$('student-strategy-tools');if(!rail){rail=document.createElement('div');rail.id='student-strategy-tools';rail.setAttribute('aria-label','Student strategies');const note=flow.querySelector('.note');if(note)flow.insertBefore(rail,note);else flow.appendChild(rail);}['open-random-selector','open-group-maker'].forEach(id=>{const tool=$(id);if(tool){tool.classList.add('strategy-tool');rail.appendChild(tool);}});moveStudentRosterControlsToFlow();}
+function moveStudentRosterControlsToFlow(){const flow=$('lesson-flow-pane');if(!flow)return;let box=$('student-roster-controls');if(!box){box=document.createElement('div');box.id='student-roster-controls';box.setAttribute('aria-label','Roster controls');box.innerHTML='<div class="student-roster-line"><select id="student-roster-period" aria-label="Current roster period"><option value="3">Period 3 · Algebra 2</option><option value="4">Period 4 · Algebra 1</option><option value="5">Period 5 · Algebra 2</option><option value="8">Period 8 · Algebra 1</option></select><button type="button" id="student-load-drive">Refresh Roster</button></div><p id="student-roster-feedback" role="status"></p>';const rail=$('student-strategy-tools');if(rail&&rail.parentElement===flow)rail.insertAdjacentElement('afterend',box);else flow.appendChild(box);}let inputs=$('student-input-controls');if(!inputs){inputs=document.createElement('div');inputs.id='student-input-controls';inputs.setAttribute('aria-label','Student names and grouping controls');inputs.innerHTML='<label for="student-names-input">Student Names</label><textarea id="student-names-input" spellcheck="false" placeholder="Alex\nJordan\nTaylor"></textarea><div class="student-tools-controls"><label><input type="checkbox" id="student-no-repeat" checked> No Repeats</label><label id="student-group-size-label" hidden>Students per group <select id="student-group-size"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label><button type="button" id="student-action" class="primary">Again</button></div>';box.insertAdjacentElement('afterend',inputs);}compactStudentControls();bindStudentRosterControls();const periodSelect=$('student-roster-period');if(periodSelect&&!periodSelect.dataset.memoryPeriodReady){const active=studentResultMemory.selectedPeriod||currentRosterPeriod();if(STUDENT_ROSTER_SOURCES[active])periodSelect.value=active;periodSelect.dataset.memoryPeriodReady='true';}}
+function moveStudentToolsToFlowBottom(){const flow=$('lesson-flow-pane');if(!flow)return;let rail=$('student-strategy-tools');if(!rail){rail=document.createElement('div');rail.id='student-strategy-tools';rail.setAttribute('aria-label','Student strategies');const note=flow.querySelector('.note');if(note)flow.insertBefore(rail,note);else flow.appendChild(rail);}$('open-random-selector').textContent='Random student';['open-random-selector','open-group-maker'].forEach(id=>{const tool=$(id);if(tool){tool.classList.add('strategy-tool');rail.appendChild(tool);}});moveStudentRosterControlsToFlow();}
 moveFramingControlsToFlow();
 moveStudentToolsToFlowBottom();
+restoreStudentInputs();
 function reorderAnnotationTools(){const tools=$('annotation-tools'),nav=$('pane-ink-navigate');if(tools&&nav)tools.insertBefore(nav,tools.firstElementChild);}
 reorderAnnotationTools();
 function moveStaffWorkIconsToRail(){
