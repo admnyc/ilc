@@ -13,7 +13,6 @@
   page.innerHTML = `
     <header class="map-growth-heading">
       <h1 id="nexus-map-growth-title">MAP Growth Assessment</h1>
-      <p>${objective}</p>
     </header>
     <div class="map-growth-columns">
       <section aria-labelledby="map-growth-login-title">
