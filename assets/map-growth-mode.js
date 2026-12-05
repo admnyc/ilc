@@ -17,20 +17,36 @@
     <div class="map-growth-columns">
       <section aria-labelledby="map-growth-login-title">
         <h2 id="map-growth-login-title">Student login instructions</h2>
-        <ol>
-          <li>Open the NWEA Secure Testing app or follow your teacher’s directions to use the browser.</li>
-          <li>Enter the session name and password your teacher displays.</li>
-          <li>Choose your own name and wait for your teacher to confirm.</li>
-          <li>Select <strong>Start Test</strong> when prompted.</li>
-        </ol>
-        <p><a class="map-growth-primary" href="https://test.mapnwea.org/" target="_blank" rel="noopener">Open Student Testing ↗</a></p>
+        <table class="map-growth-steps" aria-labelledby="map-growth-login-title">
+          <thead><tr><th scope="col">Step</th><th scope="col">On your school laptop</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">1</th><td>
+              <div class="map-growth-launch-step">
+                <span>At sign-in, choose <strong>Apps</strong> → <strong>NWEA Secure Testing</strong>.</span>
+                <span class="map-growth-laptop-photo">
+                  <img src="./assets/map-growth-school-laptop.webp" width="972" height="475" alt="School laptop sign-in screen showing Apps and NWEA Secure Testing.">
+                </span>
+              </div>
+            </td></tr>
+            <tr><th scope="row">2</th><td>Enter the <strong>Session Name</strong> and <strong>Passcode</strong> shown on the board.</td></tr>
+            <tr><th scope="row">3</th><td>Choose <strong>your own name</strong>.</td></tr>
+            <tr><th scope="row">4</th><td>
+              Select the test your teacher assigns:
+              <ul class="map-growth-test-options" aria-label="Assigned test options">
+                <li>Growth: Algebra I NY 2017</li>
+                <li>Growth: Spanish Math 6+ NY 2017</li>
+              </ul>
+            </td></tr>
+            <tr><th scope="row">5</th><td>Wait for your teacher to confirm, then select <strong>Start Test</strong>.</td></tr>
+          </tbody>
+        </table>
       </section>
       <section class="map-growth-reference">
         <div class="map-growth-tabs" role="tablist" aria-label="MAP Growth testing information">
-          <button type="button" id="map-growth-dates-tab" role="tab" aria-selected="true" aria-controls="map-growth-dates">Testing Windows</button>
-          <button type="button" id="map-growth-session-tab" role="tab" aria-selected="false" aria-controls="map-growth-session" tabindex="-1">Session Details</button>
+          <button type="button" id="map-growth-session-tab" role="tab" aria-selected="true" aria-controls="map-growth-session">Session Details</button>
+          <button type="button" id="map-growth-dates-tab" role="tab" aria-selected="false" aria-controls="map-growth-dates" tabindex="-1">Testing Windows</button>
         </div>
-        <div id="map-growth-dates" role="tabpanel" aria-labelledby="map-growth-dates-tab" tabindex="0">
+        <div id="map-growth-dates" role="tabpanel" aria-labelledby="map-growth-dates-tab" tabindex="0" hidden>
           <h2 id="map-growth-dates-title">2026–27 administration windows</h2>
           <p>Complete make-up testing by the final day of each window.</p>
           <table aria-labelledby="map-growth-dates-title">
@@ -43,12 +59,12 @@
           </table>
           <p class="map-growth-source">Dates from the <a href="https://www.nwea.org/uploads/NYC_MAPAdminOpsGuide-AOG_NWEA_Guide.pdf#page=7" target="_blank" rel="noopener">NYCPS MAP Growth guide ↗</a></p>
         </div>
-        <div id="map-growth-session" role="tabpanel" aria-labelledby="map-growth-session-tab" hidden>
+        <div id="map-growth-session" role="tabpanel" aria-labelledby="map-growth-session-tab">
           <form class="map-growth-session-fields">
             <label>Period <input type="text" name="period" placeholder="Period 4" autocomplete="off"></label>
             <label>Course <input type="text" name="course" autocomplete="off"></label>
-            <label>Username / Session name <input type="text" name="session-name" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-            <label>Session password <input type="text" name="session-password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+            <label>Session Name <input type="text" name="session-name" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+            <label>Passcode <input type="text" name="session-password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
             <div class="map-growth-session-actions">
               <button type="submit">Save Session Details</button>
               <span role="status"></span>
@@ -58,6 +74,7 @@
       </section>
     </div>
     <nav aria-label="MAP Growth resources">
+      <a href="https://test.mapnwea.org/" target="_blank" rel="noopener">Open Student Testing ↗</a>
       <a href="https://nyc-admin.mapnwea.org/" target="_blank" rel="noopener">NYCPS proctor sign-in ↗</a>
       <a href="https://www.k478.org/more/map-growth" target="_blank" rel="noopener">Brooklyn Nexus login resources ↗</a>
       <a href="https://infohub.nyced.org/nycps-topics/performance-assessment/periodic-assessment/map-growth" target="_blank" rel="noopener">NYCPS InfoHub ↗</a>
@@ -132,6 +149,7 @@
     const currentMode = mode.get().mode;
     const active = currentMode === 'map-growth';
     page.hidden = !active;
+    if (active && !wasActive) selectTab(tabs.find(tab => tab.getAttribute('aria-selected') === 'true'));
     if (active || (wasActive && currentMode !== 'assessment')) {
       window.nexusRefreshLessonObjective();
     }

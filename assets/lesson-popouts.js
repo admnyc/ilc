@@ -147,9 +147,8 @@
       .sort((first, second) => Number(first.style.order) - Number(second.style.order));
   }
 
-  function titleTop(card) {
-    const title = titlebars.get(card) || card.querySelector('.lesson-popout-titlebar') || card;
-    return title.getBoundingClientRect().top;
+  function cardTop(card) {
+    return card.getBoundingClientRect().top;
   }
 
   let runwayFrame;
@@ -173,7 +172,7 @@
     const last = cards.at(-1);
     // Keep the last card reachable by native scrolling even after navigating back up.
     const height = cards.length > 1
-      ? Math.max(0, Math.ceil(column.clientHeight - (last.getBoundingClientRect().bottom - titleTop(last))))
+      ? Math.max(0, Math.ceil(column.clientHeight - (last.getBoundingClientRect().height)))
       : 0;
     scrollRunway.hidden = height === 0;
     scrollRunway.style.height = height + 'px';
@@ -191,8 +190,8 @@
         const cards = orderedCards(column);
         const top = column.getBoundingClientRect().top + column.clientTop;
         const next = direction > 0
-          ? (column.scrollTop < 2 ? cards[1] : cards.find(card => titleTop(card) > top + 2))
-          : cards.findLast(card => titleTop(card) < top - 2);
+          ? (column.scrollTop < 2 ? cards[1] : cards.find(card => cardTop(card) > top + 2))
+          : cards.findLast(card => cardTop(card) < top - 2);
         if (next) reveal(next);
         else column.scrollBy({top: direction * column.clientHeight * .8});
       });
@@ -200,6 +199,7 @@
       columnNavigation.append(button);
     }
     rail.prepend(columnNavigation);
+    if (!column.hasAttribute('tabindex')) column.tabIndex = 0;
     new ResizeObserver(queueColumnRunway).observe(column);
     queueColumnRunway();
   }
@@ -222,7 +222,7 @@
       }
       const first = orderedCards(column)[0];
       const top = column.getBoundingClientRect().top + column.clientTop;
-      column.scrollTop = latest === first ? 0 : column.scrollTop + titleTop(latest) - top;
+      column.scrollTop = latest === first ? 0 : column.scrollTop + cardTop(latest) - top;
     });
   }
 
@@ -280,15 +280,31 @@
     html body #spectrum-news-column-two:is([data-nexus-focus-window],[data-lesson-popout-expanded])>.lesson-popout-titlebar {
       flex-wrap:wrap!important;
     }
+    html body #nexus-overview-framing#nexus-overview-framing {
+      scrollbar-width:thin!important;
+      scrollbar-color:var(--site-border,#91b7ad) transparent;
+    }
+    html body #nexus-overview-framing#nexus-overview-framing::-webkit-scrollbar {
+      display:block!important;width:8px!important;
+    }
+    html body #nexus-overview-framing#nexus-overview-framing::-webkit-scrollbar-thumb {
+      border-radius:8px;background:var(--site-border,#91b7ad);
+    }
+    html body #nexus-overview-framing > [data-lesson-dock]:not([data-nexus-focus-window],#face-clock-dialog) {
+      --popout-paper:color-mix(in srgb,var(--site-surface,#fff) 88%,var(--site-tint,#edf6f1));
+      background:var(--popout-paper)!important;
+    }
+    #nexus-overview-framing #face-clock-dialog[data-lesson-dock]:not([data-nexus-focus-window]) .face-clock-body {
+      overscroll-behavior-y:auto;
+    }
     html {
-      --clock-paper:var(--site-tint,#edf6f1);
       --clock-surface:var(--site-surface,#fff);
       --clock-ink:var(--site-ink,#1a1a2e);
       --clock-accent:var(--site-accent,#248675);
       --clock-border:var(--site-border,#bad2c7);
     }
     html body #face-clock-dialog#face-clock-dialog {
-      --popout-paper:var(--clock-paper);
+      --popout-paper:#fff;
       --popout-ink:var(--clock-ink);
       border-color:var(--clock-border)!important;
     }
@@ -302,7 +318,7 @@
       outline-color:var(--clock-accent);
     }
     #face-clock-dialog .face-clock-svg > circle:first-child {
-      fill:var(--clock-surface);
+      fill:#fff;
       stroke:var(--clock-accent);
     }
     #face-clock-dialog .face-clock-svg > line {stroke:var(--clock-ink)}
@@ -316,7 +332,7 @@
     #face-clock-dialog :is(.face-clock-zone,#face-clock-flow-period,#face-clock-flow-remaining) {
       color:var(--clock-ink);
     }
-    #face-clock-dialog .face-clock-flow-track {background:var(--clock-paper)}
+    #face-clock-dialog .face-clock-flow-track {background:var(--site-tint,#edf6f1)}
     #face-clock-dialog #face-clock-flow-progress {background:var(--clock-accent)}
     html body #face-clock-dialog#face-clock-dialog > .face-clock-header.face-clock-header {
       --clock-button-size:38px;

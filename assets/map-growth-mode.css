@@ -126,8 +126,48 @@ html body[data-nexus-mode="map-growth"] :is(#overview-views, #objective-actions-
 
 #nexus-map-growth .map-growth-session-actions [role="status"] { font-size: .8em; }
 
-#nexus-map-growth ol { margin: 0 0 .7em; padding-inline-start: 1.45em; }
-#nexus-map-growth li + li { margin-top: .3em; }
+#nexus-map-growth table.map-growth-steps > thead { background: var(--site-surface, #fff); }
+#nexus-map-growth table.map-growth-steps th:first-child {
+  width: 1%;
+  text-align: center;
+  color: var(--site-accent, #135e68);
+}
+#nexus-map-growth table.map-growth-steps :is(th, td) { padding: .25em .42em; }
+#nexus-map-growth table.map-growth-steps tbody tr:last-child > * { border-bottom: 0; }
+#nexus-map-growth .map-growth-launch-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(86px, 10vw, 150px);
+  align-items: center;
+  gap: .6em;
+}
+#nexus-map-growth .map-growth-laptop-photo {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 258 / 159;
+  border: 1px solid var(--site-border, #91b7ad);
+  border-radius: 6px;
+}
+#nexus-map-growth .map-growth-laptop-photo img {
+  /* Frame just the Apps menu in the supplied classroom screenshot. */
+  position: absolute;
+  inset: -104.4% auto auto -39.15%;
+  width: 376.75%;
+  max-width: none;
+  height: auto;
+}
+#nexus-map-growth .map-growth-test-options {
+  display: grid;
+  gap: .2em;
+  margin: .28em 0;
+  padding: .35em .55em;
+  list-style: none;
+  border-inline-start: 3px solid var(--site-accent, #135e68);
+  border-radius: 0 5px 5px 0;
+  background: var(--site-surface, #fff);
+  font-size: .92em;
+  font-weight: 700;
+}
 
 #nexus-map-growth table {
   width: 100%;
@@ -147,15 +187,6 @@ html body[data-nexus-mode="map-growth"] :is(#overview-views, #objective-actions-
 #nexus-map-growth .map-growth-source { font-size: .78em; margin: .55em 0 0; }
 
 #nexus-map-growth a { color: inherit; }
-#nexus-map-growth .map-growth-primary {
-  display: inline-block;
-  padding: .35em .65em;
-  border: 1px solid var(--site-accent, #135e68);
-  border-radius: 6px;
-  background: var(--site-surface, #fff);
-  font-weight: 700;
-}
-
 #nexus-map-growth nav {
   display: flex;
   flex-wrap: wrap;
@@ -185,8 +216,7 @@ body[data-lesson-display="lesson"] #nexus-map-growth [data-map-display-settings]
   #nexus-map-growth .map-growth-heading { margin-bottom: .4em; }
   #nexus-map-growth .map-growth-columns { gap: 6px; }
   #nexus-map-growth .map-growth-columns > section { padding: 7px 9px; }
-  #nexus-map-growth ol { margin-bottom: .45em; }
-  #nexus-map-growth li + li { margin-top: .2em; }
+
   #nexus-map-growth th, #nexus-map-growth td { padding-block: .22em; }
   #nexus-map-growth nav { gap: .25em .85em; margin-top: .4em; }
 }
@@ -198,4 +228,25 @@ body[data-lesson-display="lesson"] #nexus-map-growth [data-map-display-settings]
   #nexus-map-growth .map-growth-columns > section { padding-block: 6px; }
   #nexus-map-growth #map-growth-dates h2 { font-size: 1.1em; }
   #nexus-map-growth .map-growth-source { margin-top: .35em; }
+}
+
+html body[data-nexus-mode="map-growth"] #lesson-panes #materials-dialog#materials-dialog #floating-workbook-pages {
+  display: none !important;
+}
+
+@media (max-width: 700px), (max-height: 650px) {
+  #nexus-map-growth .map-growth-launch-step { grid-template-columns: minmax(0, 1fr) 86px; }
+  #nexus-map-growth table.map-growth-steps :is(th, td) { padding-block: .16em; }
+}
+
+@media (max-width: 420px) {
+  #nexus-map-growth { line-height: 1.15; }
+  #nexus-map-growth .map-growth-columns > section { padding: 5px 8px; }
+  #nexus-map-growth .map-growth-test-options { padding-block: .23em; }
+  #nexus-map-growth .map-growth-tabs { margin-bottom: .2em; }
+  #nexus-map-growth .map-growth-session-fields { gap: .4em; }
+  #nexus-map-growth .map-growth-session-fields input { padding-block: .24em; }
+  #nexus-map-growth #map-growth-dates { font-size: .87em; }
+  #nexus-map-growth th, #nexus-map-growth td { padding-block: .14em; }
+  #nexus-map-growth nav { gap: .15em .65em; }
 }
