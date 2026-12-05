@@ -109,6 +109,7 @@
   }
 
   function dock(panel) {
+    if (panel?.id === 'lesson-standard-popout' && panel.hasAttribute('data-edia-standards')) return true;
     if (panel?.hasAttribute('data-nexus-focus-window') && !panel.matches(expanded)) return true;
     const column = document.getElementById('nexus-overview-framing');
     if (!panel || !isLessonPopout(panel)) return false;

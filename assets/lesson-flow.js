@@ -48,7 +48,7 @@ function timeLabel(minute){minute=Math.round(minute);const h=Math.floor(minute/6
 function countdown(seconds){seconds=Math.max(0,Math.round(seconds));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');}
 const assessmentWorkspace=new URLSearchParams(location.search).get('nexusWorkspace')==='assessment';
 const modeKey=assessmentWorkspace?'nexus-class-mode-assessment-workspace-v1':'nexus-class-mode-v1';
-const availableLessonModes=new Set(['regular','assessment']);
+const availableLessonModes=new Set(['regular','assessment','edia']);
 let classMode={mode:assessmentWorkspace?'assessment':'regular',minutes:assessmentWorkspace?45:30,elapsed:0,started:0};
 try{const saved=JSON.parse(localStorage.getItem(modeKey)||'{}');if(Number.isFinite(saved.minutes)&&saved.minutes>=1&&saved.minutes<=180&&!assessmentWorkspace)classMode.minutes=saved.minutes;localStorage.setItem(modeKey,JSON.stringify(classMode));}catch(e){}
 const originalPhaseTimes=phases.map(p=>p.slice()); const assessmentPhases=[['Assessment Overview',0,10,'Read the directions and begin working.'],['Independent Assessment',10,25,'Work independently.'],['Continue Assessment & Review',25,40,'Continue working and check your reasoning.'],['Final Review & Submission',40,45,'Finish and submit your work.']];
@@ -491,12 +491,19 @@ function lessonPerformance(){
 }
 
 function lessonObjective(){
+ if(classMode.mode==='edia'&&window.nexusEdiaObjective)return window.nexusEdiaObjective();
  const custom=customObjective();
  if(custom) return objectiveFromLearningGoal(custom);
  const performance=lessonPerformance();
  return performance ? 'By the end of class, ' + performance
   : objectiveFromLearningGoal(AUTO_SETTINGS[key()]?.objective);
 }
+
+window.nexusRefreshLessonObjective=()=>{
+ const text=lessonObjective();
+ if($('objective-text').textContent!==text)$('objective-text').textContent=text;
+ syncPopupObjectives();
+};
 
 // The closure prompt uses the same performance as the default objective.
 window.nexusLearningCheckTarget=()=>customObjective() ? '' : lessonPerformance();
