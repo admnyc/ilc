@@ -252,6 +252,7 @@
 
 (() => {
   const printSelector = '#nexus-print-center';
+  const focusIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>';
   const columnTwo = '#nexus-overview-framing > :is(section,dialog,[data-lesson-dock]),' +
     '#nexus-overview-framing #learning-check-prompts,[data-popout-placement="column2"]';
   const focusPanels = columnTwo + ',#calculator-dialog[data-pane3-calculator]';
@@ -300,6 +301,17 @@
     .nexus-focus-toggle svg {display:block;width:21px;height:21px;pointer-events:none}
     .nexus-focus-heading button {flex:none;min-width:36px;min-height:36px;font-size:22px;cursor:pointer}
     html body #nexus-print-center .nexus-focus-heading h2 {margin:0!important}
+    html body #material-content-viewport[data-nexus-overview-focus]>:not(#material-frame,.nexus-focus-heading) {
+      display:none!important;
+    }
+    html body #materials-dialog #material-content-viewport[data-nexus-overview-focus]>#material-frame {
+      display:block!important;position:relative!important;inset:auto!important;flex:1 1 0;
+      width:100%!important;height:100%!important;min-height:0!important;max-height:none!important;
+      margin:0!important;transform:none!important;
+    }
+    html body #material-content-viewport[data-nexus-overview-focus]>.nexus-focus-heading {
+      border-radius:0;
+    }
   `;
   document.head.append(style);
 
@@ -332,7 +344,7 @@
     button.title = 'Enter Focus mode';
     button.setAttribute('aria-label','Focus mode');
     button.setAttribute('aria-pressed','false');
-    button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>';
+    button.innerHTML = focusIcon;
     button.addEventListener('click', () => {
       if (!canFocus(panel)) return;
       if (focused?.panel === panel) {
@@ -349,7 +361,7 @@
   }
 
   function leaveFocus() {
-    const button = focused?.button;
+    const button = focused?.overview?.trigger || focused?.button;
     focused = undefined;
     sync();
     if (button?.isConnected) button.focus({preventScroll:true});
@@ -373,7 +385,7 @@
     const width = state.native ? rect.width : Math.min(state.preferredWidth,innerWidth-2*inset);
     const x = Math.max(inset, Math.min(left, innerWidth - width - inset));
     const bottomLimit = state.native ? rect.height + inset : Math.min(180,innerHeight);
-    const y = Math.max(inset, Math.min(top, innerHeight - bottomLimit));
+    const y = Math.max(state.native ? inset : 0, Math.min(top, innerHeight - bottomLimit));
     apply(state, {position:'fixed',left:x+'px',top:y+'px',right:'auto',bottom:'auto',margin:'0',transform:'none'});
     if (!state.native) apply(state,{width:width+'px',height:(innerHeight-y)+'px'});
   }
@@ -411,7 +423,7 @@
       bar.append(heading);
     } else {
       const label = document.createElement('strong');
-      label.textContent = panel.getAttribute('aria-label') ||
+      label.textContent = (state.overview ? 'Lesson Overview' : panel.getAttribute('aria-label')) ||
         document.getElementById(panel.getAttribute('aria-labelledby'))?.textContent.trim() ||
         header?.querySelector('h2,h3,strong,span')?.textContent.trim() ||
         panel.querySelector('h2,h3')?.textContent.trim() || 'Popout';
@@ -420,8 +432,8 @@
     const dismiss = document.createElement('button');
     dismiss.type = 'button';
     dismiss.textContent = '×';
-    dismiss.setAttribute('aria-label','Close popout');
-    dismiss.addEventListener('click', () => close(state));
+    dismiss.setAttribute('aria-label',state.overview ? 'Exit Focus mode' : 'Close popout');
+    dismiss.addEventListener('click', () => state.overview ? leaveFocus() : close(state));
     bar.append(dismiss);
     panel.prepend(bar);
     state.generatedBar = bar;
@@ -443,7 +455,8 @@
   }
 
   function activate(panel) {
-    const state = {panel,native:nativeModal(panel),button:controls.get(panel),geometry:new Map(),drag:null};
+    const overview = focused?.panel === panel ? focused.overview : undefined;
+    const state = {panel,native:nativeModal(panel),button:controls.get(panel),geometry:new Map(),drag:null,overview};
     active = state;
     const initial = panel.getBoundingClientRect();
     const {display,overflow} = getComputedStyle(panel);
@@ -471,7 +484,8 @@
         'max-width':'calc(100vw - 16px)','max-height':'none',
         'min-width':'0','min-height':'0','z-index':'2147483647'
       });
-      position(state,(innerWidth-width)/2,Math.min(48,initial.top));
+      if (overview) focusOverviewPassage(state);
+      position(state,(innerWidth-width)/2,0);
       state.button?.setAttribute('aria-pressed','true');
       if (state.button) state.button.title = 'Exit Focus mode';
     }
@@ -505,6 +519,7 @@
       state.headingAnchor?.parentElement === panel ? state.headingAnchor : null);
     state.generatedBar?.remove();
     state.temporaryTitle?.remove();
+    state.restoreOverview?.();
     state.button?.setAttribute('aria-pressed','false');
     if (state.button) state.button.title = 'Enter Focus mode';
     panel.removeAttribute('data-nexus-focus-window');
@@ -528,7 +543,7 @@
   function sync() {
     queued = false;
     for (const panel of document.querySelectorAll(focusPanels)) installControl(panel);
-    if (focused && !canFocus(focused.panel)) focused = undefined;
+    if (focused && !(focused.overview ? overviewIsCurrent(focused.overview) : canFocus(focused.panel))) focused = undefined;
     const native = [...document.querySelectorAll('dialog:modal')].at(-1);
     const target = native ? (native.matches(printSelector) ? native : null) : focused?.panel;
     if (active?.panel === target) {
@@ -569,13 +584,14 @@
       active.panel.removeAttribute('data-focus-dragging');
     },true);
   }
-  document.addEventListener('keydown',event => {
+  function onEscape(event) {
     if (!active || active.native || event.key !== 'Escape' || event.defaultPrevented ||
-        active.panel.querySelector(':popover-open')) return;
+        active.panel.querySelector(':popover-open') || event.target.ownerDocument?.querySelector('.heading-controls-panel:popover-open')) return;
     event.preventDefault();
     event.stopPropagation();
     leaveFocus();
-  });
+  }
+  document.addEventListener('keydown',onEscape);
   window.addEventListener('resize',() => {
     if (!active?.geometry.has('left')) return;
     const bounds = active.panel.getBoundingClientRect();
@@ -583,6 +599,105 @@
   });
   document.addEventListener('toggle',schedule,true);
   document.addEventListener('fullscreenchange',schedule);
+  function overviewIsCurrent({frame,card,doc}) {
+    return frame.dataset.lessonSection === 'summary' && frame.contentDocument === doc && card.isConnected;
+  }
+
+  function focusOverviewPassage(state) {
+    const {overview,panel} = state;
+    const {card,doc,button} = overview;
+    const view = doc.defaultView;
+    const scroll = [view.scrollX,view.scrollY];
+    const branch = [];
+    for (let node = card; node && node !== doc.documentElement; node = node.parentElement) {
+      node.setAttribute('data-nexus-focus-branch','');
+      branch.push(node);
+    }
+    card.setAttribute('data-nexus-focus-card','');
+    const style = doc.createElement('style');
+    style.textContent = `
+      [data-nexus-focus-branch]:not([data-nexus-focus-card]) > :not([data-nexus-focus-branch],svg,style,script) {
+        display:none!important;
+      }
+      html body [data-nexus-focus-branch]:not([data-nexus-focus-card]) {
+        display:block!important;width:100%!important;max-width:none!important;
+        margin-inline:auto!important;box-sizing:border-box;
+      }
+      html body [data-nexus-focus-card] {width:100%!important;max-width:none!important;box-sizing:border-box}
+    `;
+    doc.head.append(style);
+    doc.addEventListener('keydown',onEscape);
+    panel.setAttribute('data-nexus-overview-focus','');
+    panel.setAttribute('aria-label','Lesson Overview');
+    button.setAttribute('aria-pressed','true');
+    button.title = 'Exit Focus mode';
+    apply(state,{display:'flex','flex-direction':'column',padding:'0',overflow:'hidden',
+      background:'var(--site-surface,#fff)',border:'1px solid var(--site-border,#8bbdb5)'});
+    requestAnimationFrame(() => {if (active === state) view.scrollTo(0,0);});
+    state.restoreOverview = () => {
+      doc.removeEventListener('keydown',onEscape);
+      style.remove();
+      for (const node of branch) node.removeAttribute('data-nexus-focus-branch');
+      card.removeAttribute('data-nexus-focus-card');
+      panel.removeAttribute('data-nexus-overview-focus');
+      button.setAttribute('aria-pressed','false');
+      button.title = 'Open Lesson Overview in Focus mode';
+      if (overviewIsCurrent(overview)) view.scrollTo(...scroll);
+    };
+  }
+
+  function connectOverviewControls() {
+    const frame = document.getElementById('material-frame');
+    const panel = document.getElementById('material-content-viewport');
+    if (!frame || !panel) return;
+    let observedDoc;
+    const contentObserver = new MutationObserver(mount);
+
+    function mount() {
+      const doc = frame.contentDocument;
+      const summary = frame.dataset.lessonSection === 'summary';
+      if (doc !== observedDoc) {
+        contentObserver.disconnect();
+        observedDoc = doc;
+        if (doc?.body) contentObserver.observe(doc.body,{childList:true,subtree:true});
+      }
+      if (focused?.overview && !overviewIsCurrent(focused.overview)) schedule();
+      if (!summary || !doc?.body) return;
+      const overview = doc.getElementById('student-lesson-summary');
+      const card = overview?.querySelector('.section-question-card') || overview;
+      const actions = card?.querySelector('.heading-controls-panel');
+      if (!actions || actions.querySelector('[data-overview-focus-toggle]')) return;
+      const trigger = actions.parentElement.querySelector('summary');
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.setAttribute('data-overview-focus-toggle','');
+      button.setAttribute('aria-label','Focus mode');
+      button.setAttribute('aria-pressed','false');
+      button.title = 'Open Lesson Overview in Focus mode';
+      button.innerHTML = focusIcon;
+      button.firstElementChild.setAttribute('width','21');
+      button.firstElementChild.setAttribute('height','21');
+      button.addEventListener('click', () => {
+        const overview = {frame,card,doc,trigger,button};
+        if (!overviewIsCurrent(overview)) return;
+        if (actions.matches(':popover-open')) actions.hidePopover();
+        actions.parentElement.open = false;
+        if (focused?.overview?.doc === doc) leaveFocus();
+        else {
+          focused = {panel,overview};
+          sync();
+        }
+      });
+      actions.append(button);
+    }
+
+    frame.addEventListener('load',mount);
+    new MutationObserver(mount).observe(frame,{attributes:true,attributeFilter:['data-lesson-section']});
+    mount();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',connectOverviewControls,{once:true});
+  else connectOverviewControls();
+
   const trackedPanels = focusPanels + ',' + printSelector + ',dialog,[data-nexus-focus-window]';
   new MutationObserver(records => {
     if (records.some(({target,addedNodes,removedNodes,type}) => type === 'attributes'
