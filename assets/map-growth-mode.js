@@ -25,18 +25,32 @@
         </ol>
         <p><a class="map-growth-primary" href="https://test.mapnwea.org/" target="_blank" rel="noopener">Open Student Testing ↗</a></p>
       </section>
-      <section aria-labelledby="map-growth-dates-title">
-        <h2 id="map-growth-dates-title">2026–27 administration windows</h2>
-        <p>Complete make-up testing by the final day of each window.</p>
-        <table aria-labelledby="map-growth-dates-title">
-          <thead><tr><th scope="col">Window</th><th scope="col">Dates</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Beginning of Year (BOY)</th><td><time datetime="2026-09-10">Sep 10</time> – <time datetime="2026-10-23">Oct 23, 2026</time></td></tr>
-            <tr><th scope="row">Middle of Year (MOY)</th><td><time datetime="2027-01-04">Jan 4</time> – <time datetime="2027-02-12">Feb 12, 2027</time></td></tr>
-            <tr><th scope="row">End of Year (EOY)</th><td><time datetime="2027-05-03">May 3</time> – <time datetime="2027-06-11">Jun 11, 2027</time></td></tr>
-          </tbody>
-        </table>
-        <p class="map-growth-source">Dates from the <a href="https://www.nwea.org/uploads/NYC_MAPAdminOpsGuide-AOG_NWEA_Guide.pdf#page=7" target="_blank" rel="noopener">NYCPS MAP Growth guide ↗</a></p>
+      <section class="map-growth-reference">
+        <div class="map-growth-tabs" role="tablist" aria-label="MAP Growth testing information">
+          <button type="button" id="map-growth-dates-tab" role="tab" aria-selected="true" aria-controls="map-growth-dates">Testing Windows</button>
+          <button type="button" id="map-growth-session-tab" role="tab" aria-selected="false" aria-controls="map-growth-session" tabindex="-1">Session Details</button>
+        </div>
+        <div id="map-growth-dates" role="tabpanel" aria-labelledby="map-growth-dates-tab" tabindex="0">
+          <h2 id="map-growth-dates-title">2026–27 administration windows</h2>
+          <p>Complete make-up testing by the final day of each window.</p>
+          <table aria-labelledby="map-growth-dates-title">
+            <thead><tr><th scope="col">Window</th><th scope="col">Dates</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Beginning of Year (BOY)</th><td><time datetime="2026-09-10">Sep 10</time> – <time datetime="2026-10-23">Oct 23, 2026</time></td></tr>
+              <tr><th scope="row">Middle of Year (MOY)</th><td><time datetime="2027-01-04">Jan 4</time> – <time datetime="2027-02-12">Feb 12, 2027</time></td></tr>
+              <tr><th scope="row">End of Year (EOY)</th><td><time datetime="2027-05-03">May 3</time> – <time datetime="2027-06-11">Jun 11, 2027</time></td></tr>
+            </tbody>
+          </table>
+          <p class="map-growth-source">Dates from the <a href="https://www.nwea.org/uploads/NYC_MAPAdminOpsGuide-AOG_NWEA_Guide.pdf#page=7" target="_blank" rel="noopener">NYCPS MAP Growth guide ↗</a></p>
+        </div>
+        <div id="map-growth-session" role="tabpanel" aria-labelledby="map-growth-session-tab" hidden>
+          <div class="map-growth-session-fields">
+            <label>Period <input type="text" name="period" placeholder="Period 4" autocomplete="off"></label>
+            <label>Course <input type="text" name="course" autocomplete="off"></label>
+            <label>Username / Session name <input type="text" name="session-name" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+            <label>Session password <input type="text" name="session-password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          </div>
+        </div>
       </section>
     </div>
     <nav aria-label="MAP Growth resources">
@@ -50,6 +64,38 @@
   page.querySelector('[data-map-display-settings]').addEventListener('click', () => {
     document.getElementById('classroom-settings-toggle')?.click();
   });
+
+  const tabs = [...page.querySelectorAll('[role="tab"]')];
+  const course = page.querySelector('input[name="course"]');
+  function selectTab(selected) {
+    for (const tab of tabs) {
+      const active = tab === selected;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      page.querySelector('#' + tab.getAttribute('aria-controls')).hidden = !active;
+    }
+    if (course.dataset.edited !== 'true') {
+      course.value = document.getElementById('course-select')?.value || '';
+    }
+  }
+
+  course.addEventListener('input', () => { course.dataset.edited = 'true'; });
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => selectTab(tab));
+    tab.addEventListener('keydown', event => {
+      const index = tabs.indexOf(tab);
+      const next = {
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        ArrowRight: (index + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      selectTab(tabs[next]);
+      tabs[next].focus();
+    });
+  }
 
   let wasActive = false;
   function render() {

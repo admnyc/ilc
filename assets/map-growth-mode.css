@@ -60,6 +60,60 @@ html body[data-nexus-mode="map-growth"] :is(#overview-views, #objective-actions-
   background: var(--site-tint, #e1f5ef);
 }
 
+#nexus-map-growth .map-growth-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3em;
+  margin-bottom: .55em;
+}
+
+#nexus-map-growth .map-growth-tabs button,
+#nexus-map-growth .map-growth-session-fields input {
+  min-width: 0;
+  border: 1px solid var(--site-border, #91b7ad);
+  border-radius: 6px;
+  background: var(--site-surface, #fff);
+  color: inherit;
+  font: inherit;
+}
+
+#nexus-map-growth .map-growth-tabs button {
+  padding: .25em .6em;
+  font-size: .85em;
+  cursor: pointer;
+}
+
+#nexus-map-growth .map-growth-tabs button[aria-selected="true"] {
+  border-color: var(--site-accent, #135e68);
+  font-weight: 700;
+  box-shadow: inset 0 -2px var(--site-accent, #135e68);
+}
+
+#nexus-map-growth [role="tabpanel"][hidden] { display: none !important; }
+
+#nexus-map-growth .map-growth-session-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65em;
+}
+
+#nexus-map-growth .map-growth-session-fields label {
+  display: grid;
+  align-content: end;
+  gap: .2em;
+  min-width: 0;
+  font-size: .9em;
+  font-weight: 700;
+}
+
+#nexus-map-growth .map-growth-session-fields input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: .38em .5em;
+  font-size: 1.1em;
+  font-weight: 400;
+}
+
 #nexus-map-growth ol { margin: 0 0 .7em; padding-inline-start: 1.45em; }
 #nexus-map-growth li + li { margin-top: .3em; }
 
@@ -123,4 +177,13 @@ body[data-lesson-display="lesson"] #nexus-map-growth [data-map-display-settings]
   #nexus-map-growth li + li { margin-top: .2em; }
   #nexus-map-growth th, #nexus-map-growth td { padding-block: .22em; }
   #nexus-map-growth nav { gap: .25em .85em; margin-top: .4em; }
+}
+
+@media (max-width: 700px) {
+  #nexus-map-growth .map-growth-tabs { margin-bottom: .28em; }
+  #nexus-map-growth .map-growth-tabs button { padding-block: .18em; }
+  #nexus-map-growth .map-growth-heading { margin-bottom: .3em; }
+  #nexus-map-growth .map-growth-columns > section { padding-block: 6px; }
+  #nexus-map-growth #map-growth-dates h2 { font-size: 1.1em; }
+  #nexus-map-growth .map-growth-source { margin-top: .35em; }
 }
