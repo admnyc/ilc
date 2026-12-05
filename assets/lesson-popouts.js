@@ -364,26 +364,11 @@
   function contentZoomStyles(root) {
     return `
       html body :is(${root},${root} :has(.nexus-focus-titlebar):not(.nexus-focus-titlebar))
-        > :not(.nexus-focus-titlebar,:has(.nexus-focus-titlebar),.nexus-focus-close,.nexus-focus-stretch,canvas,.pane-ink-tools,.spectrum-video-viewport) {
+        > :not(.nexus-focus-titlebar,:has(.nexus-focus-titlebar),.nexus-focus-close,.nexus-focus-stretch,.nexus-focus-resize,canvas,.pane-ink-tools,.spectrum-video-viewport) {
         zoom:var(--nexus-focus-content-zoom,1);
       }
     `;
   }
-
-  const widthControlStyles = `
-    .nexus-focus-width {
-      display:inline-flex!important;align-items:center;gap:5px;flex:0 1 auto;
-      min-width:0;max-width:100%;margin:0;padding:2px 4px;
-      color:#173451;background:#fff;border:1px solid #91b7c0;border-radius:6px;
-      font:600 13px/1.2 Arial,sans-serif;white-space:nowrap;
-    }
-    .nexus-focus-width input[type="range"] {
-      appearance:auto!important;width:clamp(48px,9vw,100px)!important;min-width:32px!important;
-      height:28px!important;min-height:0!important;margin:0!important;padding:0!important;
-      flex:1 1 auto;accent-color:#258476;cursor:ew-resize;
-    }
-    .nexus-focus-width-value { min-width:6ch;text-align:end;font-variant-numeric:tabular-nums }
-  `;
 
   const titlebars = ':scope>header,:scope>.web-tool-header,:scope>.calculator-header,' +
     ':scope>.student-tools-bar,:scope>.standard-handle,:scope>.objective-vocabulary-header,' +
@@ -400,7 +385,15 @@
     }
     ${toolStyles}
     ${contentZoomStyles(scalablePanel)}
-    ${widthControlStyles}
+    html body [data-nexus-focus-window] > button.nexus-focus-resize {
+      position:fixed!important;right:auto!important;bottom:auto!important;transform:translate(-100%,-100%)!important;
+      display:grid!important;place-items:center;box-sizing:border-box!important;
+      width:22px!important;height:22px!important;min-width:0!important;min-height:0!important;
+      margin:0!important;padding:2px!important;border:0!important;background:#fff!important;color:#173451!important;
+      border-radius:3px;z-index:2147483647!important;cursor:nwse-resize!important;touch-action:none;
+    }
+    .nexus-focus-resize svg {width:100%;height:100%;pointer-events:none}
+    html body [data-nexus-focus-window] > .floating-resize-grip {display:none!important}
     html body [data-nexus-focus-window]::backdrop {
       background:#fff!important;touch-action:none;
       inset:var(--focus-backdrop-top,0px) var(--focus-backdrop-right,0px) 0 var(--focus-backdrop-left,0px);
@@ -473,7 +466,7 @@
     html body #calculator-dialog[data-nexus-focus-window]>.calculator-header {justify-content:space-between!important}
     .nexus-focus-calculator-title {margin-right:auto;font:700 16px/1.25 Arial,sans-serif}
     .nexus-focus-toggle svg {display:block;width:21px;height:21px;pointer-events:none}
-    html body #material-content-viewport[data-nexus-material-focus]>:not(#material-frame) {
+    html body #material-content-viewport[data-nexus-material-focus]>:not(#material-frame,.nexus-focus-resize) {
       display:none!important;
     }
     html body #materials-dialog #material-content-viewport[data-nexus-material-focus]>#material-frame {
@@ -591,45 +584,54 @@
       'min-width':minWidth+'px','max-width':maxWidth+'px','max-height':availableHeight+'px',
       '--focus-backdrop-top':Math.max(0,objectiveBottom())+'px',
       '--focus-backdrop-left':bounds.left+'px','--focus-backdrop-right':(innerWidth - bounds.right)+'px'});
-    state.widthInput.min = String(minWidth);
-    state.widthInput.max = String(maxWidth);
-    state.widthInput.value = String(Math.round(width));
-    state.widthInput.disabled = minWidth === maxWidth;
-    state.widthLabel.textContent = state.widthInput.value + ' px';
-    state.widthInput.setAttribute('aria-valuetext',state.widthInput.value + ' pixels');
+    state.resizeHandle.style.left = (x + width) + 'px';
+    state.resizeHandle.style.top = (y + Math.min(state.preferredHeight ?? availableHeight,availableHeight)) + 'px';
     const stretched = y === 0;
     state.stretch.setAttribute('aria-pressed',String(stretched));
     state.stretch.title = stretched ? 'Align below objective' : 'Stretch to top of screen';
   }
 
-  function resizeWidth(state,width) {
-    state.preferredWidth = width;
-    state.manualLeft = undefined;
-    position(state,state.manualTop ? state.panel.getBoundingClientRect().top : undefined);
+  function installResizeHandle(state) {
+    const {panel} = state;
+    const handle = document.createElement('button');
+    handle.type = 'button';
+    handle.className = 'nexus-focus-resize';
+    handle.title = 'Resize Focus window';
+    handle.setAttribute('aria-label','Resize Focus window');
+    handle.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="m5 13 8-8m-4 8 4-4m0 4h.01"/></svg>';
+    let drag;
+    function resize(width,height) {
+      state.preferredWidth = width;
+      state.preferredHeight = Math.max(Math.min(180,innerHeight),height);
+      state.manualLeft = undefined;
+      position(state,state.manualTop ? panel.getBoundingClientRect().top : undefined);
+    }
+    handle.addEventListener('pointerdown',event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      const {width,height} = panel.getBoundingClientRect();
+      drag = {id:event.pointerId,x:event.clientX,y:event.clientY,width,height};
+      handle.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    handle.addEventListener('pointermove',event => {
+      if (drag?.id !== event.pointerId) return;
+      resize(drag.width + 2*(event.clientX - drag.x),drag.height + event.clientY - drag.y);
+    });
+    handle.addEventListener('lostpointercapture',() => {drag = undefined;});
+    handle.addEventListener('keydown',event => {
+      const changes = {ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]};
+      const change = changes[event.key];
+      if (!change) return;
+      event.preventDefault();
+      const {width,height} = panel.getBoundingClientRect();
+      resize(width + change[0],height + change[1]);
+    });
+    panel.append(handle);
+    state.resizeHandle = handle;
   }
 
   function observeWindowSize(state) {
-    const {panel,bar,material,geometry} = state;
-    // The native resize handle writes normal inline dimensions. Keep the
-    // Focus override in effect over any important sizing rules for the dock.
-    const resizeStyles = new MutationObserver(() => {
-      for (const axis of ['width','height']) {
-        if (panel.style.getPropertyPriority(axis) === 'important') continue;
-        const value = panel.style.getPropertyValue(axis);
-        const dimension = parseFloat(value);
-        if (value.endsWith('px') && Number.isFinite(dimension)) {
-          if (axis === 'width') resizeWidth(state,dimension);
-          else {
-            state.preferredHeight = dimension;
-            apply(state,{height:value});
-          }
-        } else {
-          apply(state,{[axis]:geometry.get(axis).applied});
-        }
-      }
-    });
-    resizeStyles.observe(panel,{attributes:true,attributeFilter:['style']});
-
+    const {panel,bar,material} = state;
     const observer = new ResizeObserver(() => {
       const {width,height} = panel.getBoundingClientRect();
       const contentHeight = Math.max(0,height - (bar === panel ? 0 : bar.getBoundingClientRect().height));
@@ -643,7 +645,6 @@
     if (bar !== panel) observer.observe(bar,{box:'border-box'});
     state.stopSizing = () => {
       observer.disconnect();
-      resizeStyles.disconnect();
       material?.card.style.removeProperty('--nexus-focus-content-zoom');
     };
   }
@@ -673,21 +674,6 @@
     button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16M12 20V8m-5 5 5-5 5 5"/></svg>';
     dismiss.after(button);
     state.stretch = button;
-    const widthControl = doc.createElement('label');
-    widthControl.className = 'nexus-focus-width';
-    const widthInput = doc.createElement('input');
-    widthInput.type = 'range';
-    widthInput.setAttribute('aria-label','Focus width');
-    const widthLabel = doc.createElement('span');
-    widthLabel.className = 'nexus-focus-width-value';
-    widthLabel.setAttribute('aria-hidden','true');
-    widthControl.append('Width',widthInput,widthLabel);
-    button.after(widthControl);
-    state.widthControl = widthControl;
-    state.widthInput = widthInput;
-    state.widthLabel = widthLabel;
-    widthInput.addEventListener('input',() => resizeWidth(state,widthInput.valueAsNumber));
-
     button.addEventListener('click',() => {
       const bounds = panel.getBoundingClientRect();
       state.manualTop = bounds.top > 0;
@@ -777,7 +763,8 @@
       state.placeholderTitle?.classList.add('nexus-focus-image-label');
     }
     installWindowControls(state);
-    apply(state,{'box-sizing':'border-box',resize:'both',background:'#fff',
+    installResizeHandle(state);
+    apply(state,{'box-sizing':'border-box',resize:'none',background:'#fff',
       '--popout-paper':'#fff','min-height':'min(180px,100vh)'});
     position(state);
     observeWindowSize(state);
@@ -803,7 +790,7 @@
     bar.classList.remove('nexus-focus-titlebar','nexus-focus-sticky');
     state.placeholderTitle?.classList.remove('nexus-focus-image-label');
     state.stretch?.remove();
-    state.widthControl?.remove();
+    state.resizeHandle.remove();
     state.temporaryClose?.remove();
     if (state.closePosition) {
       const {control,parent,next} = state.closePosition;
@@ -862,7 +849,7 @@
 
   function startDrag(event) {
     if (!active || active.drag || !event.isPrimary || event.button !== 0 || !active.bar.contains(event.target) ||
-        event.target.closest('button,a,input,select,textarea,summary,.nexus-focus-width,[contenteditable]')) return;
+        event.target.closest('button,a,input,select,textarea,summary,[contenteditable]')) return;
     const {panel,bar} = active;
     const bounds = panel.getBoundingClientRect();
     const {x,y} = pointerLocation(active,event);
@@ -952,7 +939,6 @@
     `;
     style.textContent += `
       ${contentZoomStyles('[data-nexus-focus-card]')}
-      ${widthControlStyles}
       html body[data-nexus-focus-branch],
       html body [data-nexus-focus-branch][data-nexus-focus-branch] {
         background:#fff!important;
