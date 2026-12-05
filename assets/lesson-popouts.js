@@ -276,13 +276,42 @@
       cursor:grab!important;touch-action:none;user-select:none;
     }
     html body [data-nexus-focus-window][data-focus-dragging] .nexus-focus-titlebar {cursor:grabbing!important}
-    html body [data-nexus-focus-window] .nexus-focus-sticky {position:sticky!important;top:0!important;z-index:206}
-    html body [data-nexus-focus-window]>.nexus-focus-heading {
-      display:flex;align-items:center;justify-content:space-between;gap:12px;
-      position:sticky;top:0;z-index:206;flex:none;padding:6px 10px;
-      background:var(--site-tint,#e1f5ef);color:var(--site-ink,#173451);
-      border-bottom:1px solid var(--site-border,#8bbdb5);border-radius:6px;
-      font:700 16px/1.3 Arial,sans-serif;
+    html body [data-nexus-focus-window] .nexus-focus-sticky {
+      position:sticky!important;top:0!important;bottom:auto!important;z-index:206;
+      flex-shrink:0;align-self:stretch;margin-block-start:0;
+    }
+    html body [data-nexus-focus-window] .nexus-focus-image-label {display:none!important}
+    html body .classroom-image-zoom[data-nexus-focus-window]>.zoom-surface {
+      display:flex!important;flex-direction:column!important;align-items:stretch!important;
+      justify-content:flex-start!important;min-height:0!important;
+    }
+    html body .classroom-image-zoom[data-nexus-focus-window] .zoom-surface>.zoom-controls {
+      position:sticky!important;inset:0 auto auto!important;order:-1;
+      flex:0 0 auto;width:100%!important;min-height:38px;box-sizing:border-box;
+      justify-content:flex-end;align-items:flex-start;padding:0!important;
+    }
+    html body .classroom-image-zoom[data-nexus-focus-window] .zoom-surface>.zoom-content {
+      flex:1 1 0;height:auto!important;min-height:0!important;
+    }
+    html body [data-nexus-focus-window] .nexus-focus-titlebar>.pane-ink-tools {
+      position:static!important;margin-inline-end:auto;align-self:flex-start;
+    }
+    html body [data-nexus-focus-window] .nexus-focus-titlebar>button.nexus-focus-stretch {
+      display:inline-grid!important;place-items:center;align-self:flex-start;flex:none;
+      width:36px;min-width:30px;height:36px;min-height:30px;padding:4px;
+      border:1px solid var(--site-border,#91b7c0);border-radius:6px;
+      background:var(--site-tint,#e1f5ef);color:var(--site-ink,#173451);cursor:pointer;
+    }
+    html body [data-nexus-focus-window] .nexus-focus-stretch svg {
+      display:block;width:20px;height:20px;pointer-events:none;
+    }
+    html body #nexus-print-center>.nexus-focus-titlebar {
+      display:flex;align-items:center;gap:6px;padding:4px 0;
+      background:var(--site-surface,#fff);
+    }
+    html body #nexus-print-center>.nexus-focus-titlebar>.nexus-focus-close {margin-inline-start:auto}
+    html body [data-nexus-focus-window] .nexus-focus-titlebar>button.nexus-focus-close {
+      order:0!important;flex:none;align-self:flex-start;
     }
     html body button.nexus-focus-toggle {display:none!important}
     html body :is(${focusPanels}):not(:is(${fullscreen})) button.nexus-focus-toggle {
@@ -299,18 +328,13 @@
     html body #calculator-dialog[data-nexus-focus-window]>.calculator-header {justify-content:space-between!important}
     .nexus-focus-calculator-title {margin-right:auto;font:700 16px/1.25 Arial,sans-serif}
     .nexus-focus-toggle svg {display:block;width:21px;height:21px;pointer-events:none}
-    .nexus-focus-heading button {flex:none;min-width:36px;min-height:36px;font-size:22px;cursor:pointer}
-    html body #nexus-print-center .nexus-focus-heading h2 {margin:0!important}
-    html body #material-content-viewport[data-nexus-material-focus]>:not(#material-frame,.nexus-focus-heading) {
+    html body #material-content-viewport[data-nexus-material-focus]>:not(#material-frame) {
       display:none!important;
     }
     html body #materials-dialog #material-content-viewport[data-nexus-material-focus]>#material-frame {
       display:block!important;position:relative!important;inset:auto!important;flex:1 1 0;
       width:100%!important;height:100%!important;min-height:0!important;max-height:none!important;
       margin:0!important;transform:none!important;
-    }
-    html body #material-content-viewport[data-nexus-material-focus]>.nexus-focus-heading {
-      border-radius:0;
     }
   `;
   document.head.append(style);
@@ -379,15 +403,60 @@
     }
   }
 
-  function position(state, left, top) {
-    const rect = state.panel.getBoundingClientRect();
+  function objectiveBottom() {
+    const cards = document.querySelectorAll('#learning-header .header-objective-copy,#objective-side-slot .header-objective-copy');
+    for (const card of cards) {
+      if (!visible(card)) continue;
+      const bounds = card.getBoundingClientRect();
+      if (bounds.bottom > 0 && bounds.top < innerHeight / 2) return bounds.bottom;
+    }
+    return 0;
+  }
+
+  function position(state, left, top = objectiveBottom()) {
     const inset = 8;
-    const width = state.native ? rect.width : Math.min(state.preferredWidth,innerWidth-2*inset);
+    const width = Math.min(state.preferredWidth,innerWidth-2*inset);
     const x = Math.max(inset, Math.min(left, innerWidth - width - inset));
-    const bottomLimit = state.native ? rect.height + inset : Math.min(180,innerHeight);
-    const y = Math.max(state.native ? inset : 0, Math.min(top, innerHeight - bottomLimit));
-    apply(state, {position:'fixed',left:x+'px',top:y+'px',right:'auto',bottom:'auto',margin:'0',transform:'none'});
-    if (!state.native) apply(state,{width:width+'px',height:(innerHeight-y)+'px'});
+    const y = Math.max(0, Math.min(top, innerHeight - Math.min(180,innerHeight)));
+    apply(state, {position:'fixed',left:x+'px',top:y+'px',right:'auto',bottom:'auto',margin:'0',transform:'none',
+      width:width+'px',height:(innerHeight-y)+'px'});
+    if (state.stretch) {
+      const stretched = y === 0;
+      state.stretch.setAttribute('aria-pressed',String(stretched));
+      state.stretch.title = stretched ? 'Align below objective' : 'Stretch to top of screen';
+    }
+  }
+
+  function installWindowControls(state) {
+    const {bar,panel} = state;
+    const doc = bar.ownerDocument;
+    const closeButton = !state.material && !state.native && bar.querySelector('[data-close],.lesson-popout-close,button[aria-label^="Close "]');
+    const dismiss = closeButton || doc.createElement('button');
+    const firstControl = bar.querySelector(':scope>button,:scope>details.heading-controls-menu');
+    if (closeButton) {
+      state.closePosition = {control:closeButton,parent:closeButton.parentNode,next:closeButton.nextSibling};
+    } else {
+      dismiss.type = 'button';
+      dismiss.textContent = '×';
+      dismiss.setAttribute('aria-label',state.material ? 'Exit Focus mode' : 'Close popout');
+      dismiss.addEventListener('click',() => state.material ? leaveFocus() : close(state));
+      state.temporaryClose = dismiss;
+    }
+    dismiss.classList.add('nexus-focus-close');
+    bar.insertBefore(dismiss,firstControl);
+
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'nexus-focus-stretch';
+    button.setAttribute('aria-label','Stretch to top of screen');
+    button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16M12 20V8m-5 5 5-5 5 5"/></svg>';
+    dismiss.after(button);
+    state.stretch = button;
+    button.addEventListener('click',() => {
+      const bounds = panel.getBoundingClientRect();
+      state.manualTop = bounds.top > 0;
+      position(state,bounds.left,state.manualTop ? 0 : undefined);
+    });
   }
 
   function close(state) {
@@ -414,30 +483,7 @@
       }
       return header;
     }
-    const bar = document.createElement('header');
-    bar.className = 'nexus-focus-heading';
-    const heading = panel.matches(printSelector) ? panel.querySelector(':scope>h2') : null;
-    if (heading) {
-      state.originalHeading = heading;
-      state.headingAnchor = heading.nextSibling;
-      bar.append(heading);
-    } else {
-      const label = document.createElement('strong');
-      label.textContent = (state.material?.title || panel.getAttribute('aria-label')) ||
-        document.getElementById(panel.getAttribute('aria-labelledby'))?.textContent.trim() ||
-        header?.querySelector('h2,h3,strong,span')?.textContent.trim() ||
-        panel.querySelector('h2,h3')?.textContent.trim() || 'Popout';
-      bar.append(label);
-    }
-    const dismiss = document.createElement('button');
-    dismiss.type = 'button';
-    dismiss.textContent = '×';
-    dismiss.setAttribute('aria-label',state.material ? 'Exit Focus mode' : 'Close popout');
-    dismiss.addEventListener('click', () => state.material ? leaveFocus() : close(state));
-    bar.append(dismiss);
-    panel.prepend(bar);
-    state.generatedBar = bar;
-    return bar;
+    return state.material?.bar || panel.querySelector(':scope>h2') || panel;
   }
 
   function lockBackground(state) {
@@ -460,6 +506,7 @@
     active = state;
     const initial = panel.getBoundingClientRect();
     const {display,overflow} = getComputedStyle(panel);
+    state.preferredWidth = state.native ? initial.width : Math.min(850,Math.max(560,initial.width));
     state.role = panel.getAttribute('role');
     state.modal = panel.getAttribute('aria-modal');
     state.tabindex = panel.getAttribute('tabindex');
@@ -475,28 +522,26 @@
       }
       if (panel.tagName !== 'DIALOG') panel.setAttribute('role','dialog');
       panel.setAttribute('aria-modal','true');
-      state.preferredWidth = Math.min(850,Math.max(560,initial.width));
-      const width = Math.min(innerWidth-16,state.preferredWidth);
       apply(state,{
-        'box-sizing':'border-box',
         display:display === 'inline' ? 'block' : display,
         overflow:['flex','grid'].includes(display) && panel.querySelector('iframe') ? overflow : 'auto',
-        'max-width':'calc(100vw - 16px)','max-height':'none',
-        'min-width':'0','min-height':'0','z-index':'2147483647'
+        'z-index':'2147483647'
       });
       if (material) focusMaterialPassage(state);
-      position(state,(innerWidth-width)/2,0);
       state.button?.setAttribute('aria-pressed','true');
       if (state.button) state.button.title = 'Exit Focus mode';
     }
     state.bar = titlebar(state);
-    state.bar.classList.add('nexus-focus-titlebar');
-    if (!state.generatedBar && !['absolute','fixed'].includes(getComputedStyle(state.bar).position)) {
-      state.bar.classList.add('nexus-focus-sticky');
+    state.bar.classList.add('nexus-focus-titlebar','nexus-focus-sticky');
+    if (panel.classList.contains('classroom-image-zoom')) {
+      state.placeholderTitle = [...state.bar.querySelectorAll(':scope>:is(strong,h2,h3)')]
+        .find(heading => /^Enlarged image \d+$/i.test(heading.textContent.trim()));
+      state.placeholderTitle?.classList.add('nexus-focus-image-label');
     }
-    if (panel.matches(printSelector) && !state.label && state.originalHeading) {
-      panel.setAttribute('aria-label',state.originalHeading.textContent.trim());
-    }
+    installWindowControls(state);
+    apply(state,{'box-sizing':'border-box','max-width':'calc(100vw - 16px)','max-height':'none','min-width':'0','min-height':'0'});
+    position(state,(innerWidth-Math.min(innerWidth-16,state.preferredWidth))/2);
+    if (panel.matches(printSelector) && !state.label) panel.setAttribute('aria-label','Print Lesson Plan');
     lockBackground(state);
     if (!state.native && !panel.contains(document.activeElement)) {
       if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex','-1');
@@ -515,9 +560,14 @@
     const {panel,bar} = state;
     active = null;
     bar.classList.remove('nexus-focus-titlebar','nexus-focus-sticky');
-    if (state.originalHeading) panel.insertBefore(state.originalHeading,
-      state.headingAnchor?.parentElement === panel ? state.headingAnchor : null);
-    state.generatedBar?.remove();
+    state.placeholderTitle?.classList.remove('nexus-focus-image-label');
+    state.stretch?.remove();
+    state.temporaryClose?.remove();
+    if (state.closePosition) {
+      const {control,parent,next} = state.closePosition;
+      control.classList.remove('nexus-focus-close');
+      parent.insertBefore(control,next?.parentNode === parent ? next : null);
+    }
     state.temporaryTitle?.remove();
     state.restoreMaterial?.();
     state.button?.setAttribute('aria-pressed','false');
@@ -560,30 +610,43 @@
     requestAnimationFrame(sync);
   }
 
-  document.addEventListener('pointerdown', event => {
+  function pointerLocation(state,event) {
+    if (!state.material) return {x:event.clientX,y:event.clientY};
+    const frame = state.material.frame.getBoundingClientRect();
+    return {x:frame.left+event.clientX,y:frame.top+event.clientY};
+  }
+
+  function startDrag(event) {
     if (!active || active.drag || !event.isPrimary || event.button !== 0 || !active.bar.contains(event.target) ||
         event.target.closest('button,a,input,select,textarea,summary,[contenteditable]')) return;
     const {panel,bar} = active;
-    const rect = panel.getBoundingClientRect();
-    active.drag = {id:event.pointerId,dx:event.clientX-rect.left,dy:event.clientY-rect.top};
+    const bounds = panel.getBoundingClientRect();
+    const {x,y} = pointerLocation(active,event);
+    active.drag = {id:event.pointerId,dx:x-bounds.left,dy:y-bounds.top};
     bar.setPointerCapture(event.pointerId);
     panel.setAttribute('data-focus-dragging','');
     event.preventDefault();
     event.stopImmediatePropagation();
-  },true);
-  document.addEventListener('pointermove', event => {
+  }
+
+  function moveDrag(event) {
     if (active?.drag?.id !== event.pointerId) return;
-    position(active,event.clientX-active.drag.dx,event.clientY-active.drag.dy);
+    active.manualTop = true;
+    const {x,y} = pointerLocation(active,event);
+    position(active,x-active.drag.dx,y-active.drag.dy);
     event.preventDefault();
     event.stopImmediatePropagation();
-  },true);
-  for (const type of ['pointerup','pointercancel','lostpointercapture']) {
-    document.addEventListener(type,event => {
-      if (active?.drag?.id !== event.pointerId) return;
-      active.drag = null;
-      active.panel.removeAttribute('data-focus-dragging');
-    },true);
   }
+
+  function endDrag(event) {
+    if (active?.drag?.id !== event.pointerId) return;
+    active.drag = null;
+    active.panel.removeAttribute('data-focus-dragging');
+  }
+
+  const dragEvents = {pointerdown:startDrag,pointermove:moveDrag,pointerup:endDrag,
+    pointercancel:endDrag,lostpointercapture:endDrag};
+  for (const [type,listener] of Object.entries(dragEvents)) document.addEventListener(type,listener,true);
   function onEscape(event) {
     if (!active || active.native || event.key !== 'Escape' || event.defaultPrevented ||
         active.panel.querySelector(':popover-open') || event.target.ownerDocument?.querySelector('.heading-controls-panel:popover-open')) return;
@@ -595,7 +658,7 @@
   window.addEventListener('resize',() => {
     if (!active?.geometry.has('left')) return;
     const bounds = active.panel.getBoundingClientRect();
-    position(active,bounds.left,bounds.top);
+    position(active,bounds.left,active.manualTop ? bounds.top : undefined);
   });
   document.addEventListener('toggle',schedule,true);
   document.addEventListener('fullscreenchange',schedule);
@@ -641,8 +704,25 @@
         width:100%!important;max-width:none!important;box-sizing:border-box;
       }
     `;
+    style.textContent += `
+      html body [data-nexus-focus-card] .nexus-focus-titlebar {
+        position:sticky!important;top:0!important;z-index:206;
+        cursor:grab!important;touch-action:none;user-select:none;
+        background:var(--site-tint,#e1f5ef);
+      }
+      html body [data-nexus-focus-card] .nexus-focus-titlebar>button:is(.nexus-focus-close,.nexus-focus-stretch) {
+        display:inline-grid!important;place-items:center;flex:none;
+        width:36px;height:36px;padding:4px;border:1px solid var(--site-border,#91b7c0);
+        border-radius:6px;background:var(--site-surface,#fff);color:var(--site-ink,#173451);
+        font:20px Arial,sans-serif;cursor:pointer;
+      }
+      html body [data-nexus-focus-card] .nexus-focus-titlebar>.nexus-focus-close {margin-inline-start:auto!important}
+      html body [data-nexus-focus-card] .nexus-focus-titlebar>.heading-controls-menu {margin-inline:0!important}
+      html body [data-nexus-focus-card] .nexus-focus-stretch svg {width:20px;height:20px;pointer-events:none}
+    `;
     doc.head.append(style);
     doc.addEventListener('keydown',onEscape);
+    for (const [type,listener] of Object.entries(dragEvents)) doc.addEventListener(type,listener,true);
     panel.setAttribute('data-nexus-material-focus','');
     panel.setAttribute('aria-label',title);
     updateMaterialButtons(material,true);
@@ -651,6 +731,7 @@
     requestAnimationFrame(() => {if (active === state) view.scrollTo(0,0);});
     state.restoreMaterial = () => {
       doc.removeEventListener('keydown',onEscape);
+      for (const [type,listener] of Object.entries(dragEvents)) doc.removeEventListener(type,listener,true);
       style.remove();
       for (const node of branch) node.removeAttribute('data-nexus-focus-branch');
       card.removeAttribute('data-nexus-focus-card');
@@ -693,7 +774,9 @@
       materialControlCards.set(button,card);
       button.addEventListener('click', () => {
         const currentCard = materialControlCards.get(button);
-        const material = {frame,card:currentCard,doc,section,trigger,button,title:materialTitle(currentCard,section)};
+        const materialMenu = currentCard.querySelector('.heading-controls-menu');
+        const bar = materialMenu?.parentElement || currentCard.querySelector('.compact-material-title,h2,h3,h4') || currentCard;
+        const material = {frame,card:currentCard,doc,section,trigger,button,bar,title:materialTitle(currentCard,section)};
         if (!materialIsCurrent(material)) return;
         if (actions.matches(':popover-open')) actions.hidePopover();
         actions.parentElement.open = false;
