@@ -251,18 +251,17 @@
 
 
 (() => {
-  const preference = 'k478-focus-popouts-v1';
   const printSelector = '#nexus-print-center';
-  const panels = 'dialog:not(#materials-dialog),[role="dialog"]:not(#materials-dialog),' +
-    '[data-nexus-floating]:not(#materials-dialog),[data-floating-controls]:not(#materials-dialog),.web-tool-panel,.nexus-illustrated-visual,' +
-    '.classroom-image-zoom,.nexus-solution-popout,.lesson-graph-review,.zoom-surface,.nysed-independent-reference,' +
-    '#lesson-title-popout,#lesson-standard-popout,#instructional-routines-popout,#objective-vocabulary-panel,' +
-    '#passage-animation-panel,#box-construction-animation,#enlarged-selection-panel,#lesson-reference-pane,' +
-    '#nysed-regents-resources,#nysed-reference-popout,#classroom-forecast,#learning-check-prompts,' +
-    '#chalkboard-panel,#read-aloud-panel,#local-attendance-pane,#lesson-picker-preview,#lesson-lab-panel,' +
-    '#nexus-animated-visual-panel,#browser-tool-pane,#mathematician-panel,#spectrum-news-column-two';
+  const columnTwo = '#nexus-overview-framing > :is(section,dialog,[data-lesson-dock]),' +
+    '#nexus-overview-framing #learning-check-prompts,[data-popout-placement="column2"]';
+  const focusPanels = columnTwo + ',#calculator-dialog[data-pane3-calculator]';
   const fullscreen = '[data-regents-screen],[data-equation-maximized],[data-image-expanded],' +
     '[data-visual-expanded],.illustrated-fullscreen,[data-lesson-popout-expanded]';
+  const titlebars = ':scope>header,:scope>.web-tool-header,:scope>.calculator-header,' +
+    ':scope>.student-tools-bar,:scope>.standard-handle,:scope>.objective-vocabulary-header,' +
+    ':scope>.lesson-popout-titlebar,:scope>.vocabulary-dialog-header,:scope>.equation-card-heading,' +
+    ':scope>.zoom-surface>.zoom-controls,:scope>.framing-dialog-card>.framing-dialog-top,' +
+    ':scope>.chalk-tools,:scope>.face-clock-header,:scope>#notes-handle,:scope>form';
   const style = document.createElement('style');
   style.textContent = `
     html.nexus-popout-page-locked,html.nexus-popout-page-locked body {
@@ -284,19 +283,31 @@
       border-bottom:1px solid var(--site-border,#8bbdb5);border-radius:6px;
       font:700 16px/1.3 Arial,sans-serif;
     }
+    html body button.nexus-focus-toggle {display:none!important}
+    html body :is(${focusPanels}):not(:is(${fullscreen})) button.nexus-focus-toggle {
+      display:inline-grid!important;place-items:center;flex:none;width:38px;min-width:28px;height:38px;
+      padding:4px;border:1px solid var(--site-border,#91b7c0);border-radius:6px;
+      background:var(--site-surface,#fff);color:var(--site-ink,#173451);cursor:pointer;
+    }
+    html body button.nexus-focus-toggle[aria-pressed="true"] {
+      background:var(--site-tint,#dceee9);outline:2px solid var(--site-accent,#258476);outline-offset:-2px;
+    }
+    html body #calculator-dialog .calculator-header>button.nexus-focus-toggle {
+      width:40px!important;min-width:36px!important;height:40px!important;
+    }
+    html body #calculator-dialog[data-nexus-focus-window]>.calculator-header {justify-content:space-between!important}
+    .nexus-focus-calculator-title {margin-right:auto;font:700 16px/1.25 Arial,sans-serif}
+    .nexus-focus-toggle svg {display:block;width:21px;height:21px;pointer-events:none}
     .nexus-focus-heading button {flex:none;min-width:36px;min-height:36px;font-size:22px;cursor:pointer}
     html body #nexus-print-center .nexus-focus-heading h2 {margin:0!important}
   `;
   document.head.append(style);
 
-  let enabled = false;
-  try { enabled = localStorage.getItem(preference) === 'true'; } catch {}
-  let previous = new Set();
-  let opened = [];
+  const controls = new WeakMap();
+  const madeInert = new Set();
+  let focused;
   let active;
   let queued = false;
-  let returnFocus;
-  const madeInert = new Set();
 
   function nativeModal(panel) {
     return panel.matches(':modal');
@@ -308,26 +319,40 @@
     return rect.width > 0 && rect.height > 0 && getComputedStyle(panel).visibility === 'visible';
   }
 
-  function installSetting() {
-    const settings = document.getElementById('classroom-settings-panel');
-    if (!settings?.open || settings.querySelector('.classroom-teacher-sign-in-input,#nexus-focus-popouts')) return;
-    const label = document.createElement('label');
-    label.className = 'classroom-setting-field';
-    const check = document.createElement('input');
-    check.type = 'checkbox';
-    check.id = 'nexus-focus-popouts';
-    check.checked = enabled;
-    check.addEventListener('change', () => setEnabled(check.checked));
-    label.append(check, ' Focus mode for popouts');
-    settings.querySelector('header')?.after(label);
+  function canFocus(panel) {
+    return panel.isConnected && panel.matches(focusPanels) && !panel.matches(fullscreen) && visible(panel);
   }
 
-  function setEnabled(value) {
-    enabled = value;
-    try { localStorage.setItem(preference, String(enabled)); } catch {}
-    opened = [];
-    previous = new Set([...document.querySelectorAll(panels)].filter(visible));
-    schedule();
+  function installControl(panel) {
+    const header = panel.querySelector(titlebars);
+    if (!header || controls.get(panel)?.parentElement === header) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'nexus-focus-toggle';
+    button.title = 'Enter Focus mode';
+    button.setAttribute('aria-label','Focus mode');
+    button.setAttribute('aria-pressed','false');
+    button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>';
+    button.addEventListener('click', () => {
+      if (!canFocus(panel)) return;
+      if (focused?.panel === panel) {
+        leaveFocus();
+      } else {
+        focused = {panel,button};
+        sync();
+      }
+    });
+    const windowControl = header.querySelector('[data-expand],[data-max],[data-screen],.lesson-popout-expand,#expand-calculator');
+    if (windowControl) windowControl.before(button);
+    else header.append(button);
+    controls.set(panel,button);
+  }
+
+  function leaveFocus() {
+    const button = focused?.button;
+    focused = undefined;
+    sync();
+    if (button?.isConnected) button.focus({preventScroll:true});
   }
 
   function apply(state, properties) {
@@ -345,9 +370,12 @@
   function position(state, left, top) {
     const rect = state.panel.getBoundingClientRect();
     const inset = 8;
-    const x = Math.max(inset, Math.min(left, innerWidth - rect.width - inset));
-    const y = Math.max(inset, Math.min(top, innerHeight - rect.height - inset));
+    const width = state.native ? rect.width : Math.min(state.preferredWidth,innerWidth-2*inset);
+    const x = Math.max(inset, Math.min(left, innerWidth - width - inset));
+    const bottomLimit = state.native ? rect.height + inset : Math.min(180,innerHeight);
+    const y = Math.max(inset, Math.min(top, innerHeight - bottomLimit));
     apply(state, {position:'fixed',left:x+'px',top:y+'px',right:'auto',bottom:'auto',margin:'0',transform:'none'});
+    if (!state.native) apply(state,{width:width+'px',height:(innerHeight-y)+'px'});
   }
 
   function close(state) {
@@ -360,14 +388,20 @@
 
   function titlebar(state) {
     const {panel} = state;
-    const header = panel.querySelector(':scope>header,:scope>.web-tool-header,:scope>.calculator-header,' +
-      ':scope>.student-tools-bar,:scope>.standard-handle,:scope>.objective-vocabulary-header,' +
-      ':scope>.lesson-popout-titlebar,:scope>.vocabulary-dialog-header,:scope>.equation-card-heading,' +
-      ':scope>.zoom-surface>.zoom-controls,:scope>.framing-dialog-card>.framing-dialog-top,:scope>.chalk-tools');
+    const header = panel.querySelector(titlebars);
     state.closer = [...panel.querySelectorAll('button,[data-close]')].find(button =>
       button.matches('[data-close]') || /^close\b/i.test(button.getAttribute('aria-label') || button.title) ||
       /^(close|×|✕)$/i.test(button.textContent.trim()));
-    if (header && header.getClientRects().length && state.closer && header.contains(state.closer)) return header;
+    if (header && !state.native) {
+      if (panel.id === 'calculator-dialog') {
+        const title = document.createElement('span');
+        title.className = 'nexus-focus-calculator-title';
+        title.textContent = panel.querySelector('#calculator-title')?.textContent.trim() || 'Calculator';
+        header.prepend(title);
+        state.temporaryTitle = title;
+      }
+      return header;
+    }
     const bar = document.createElement('header');
     bar.className = 'nexus-focus-heading';
     const heading = panel.matches(printSelector) ? panel.querySelector(':scope>h2') : null;
@@ -409,7 +443,7 @@
   }
 
   function activate(panel) {
-    const state = {panel,native:nativeModal(panel),geometry:new Map(),drag:null};
+    const state = {panel,native:nativeModal(panel),button:controls.get(panel),geometry:new Map(),drag:null};
     active = state;
     const initial = panel.getBoundingClientRect();
     const {display,overflow} = getComputedStyle(panel);
@@ -428,16 +462,18 @@
       }
       if (panel.tagName !== 'DIALOG') panel.setAttribute('role','dialog');
       panel.setAttribute('aria-modal','true');
-      const width = Math.min(innerWidth-16,Math.max(Math.min(850,initial.width),Math.min(560,innerWidth*.82)));
-      const height = Math.min(innerHeight-16,Math.max(180,Math.min(innerHeight*.88,initial.height+32)));
+      state.preferredWidth = Math.min(850,Math.max(560,initial.width));
+      const width = Math.min(innerWidth-16,state.preferredWidth);
       apply(state,{
         'box-sizing':'border-box',
         display:display === 'inline' ? 'block' : display,
         overflow:['flex','grid'].includes(display) && panel.querySelector('iframe') ? overflow : 'auto',
-        width:width+'px',height:height+'px','max-width':'calc(100vw - 16px)','max-height':'calc(100dvh - 16px)',
+        'max-width':'calc(100vw - 16px)','max-height':'none',
         'min-width':'0','min-height':'0','z-index':'2147483647'
       });
-      position(state,(innerWidth-width)/2,(innerHeight-height)/2);
+      position(state,(innerWidth-width)/2,Math.min(48,initial.top));
+      state.button?.setAttribute('aria-pressed','true');
+      if (state.button) state.button.title = 'Exit Focus mode';
     }
     state.bar = titlebar(state);
     state.bar.classList.add('nexus-focus-titlebar');
@@ -468,6 +504,9 @@
     if (state.originalHeading) panel.insertBefore(state.originalHeading,
       state.headingAnchor?.parentElement === panel ? state.headingAnchor : null);
     state.generatedBar?.remove();
+    state.temporaryTitle?.remove();
+    state.button?.setAttribute('aria-pressed','false');
+    if (state.button) state.button.title = 'Enter Focus mode';
     panel.removeAttribute('data-nexus-focus-window');
     panel.removeAttribute('data-focus-dragging');
     for (const [name,{value,priority,applied}] of state.geometry) {
@@ -488,25 +527,16 @@
 
   function sync() {
     queued = false;
-    installSetting();
-    const current = new Set([...document.querySelectorAll(enabled ? panels : printSelector)].filter(visible));
-    opened = opened.filter(panel => current.has(panel));
-    for (const panel of current) {
-      if (!previous.has(panel) || panel.matches(printSelector) && !opened.includes(panel)) opened.push(panel);
-    }
-    previous = current;
+    for (const panel of document.querySelectorAll(focusPanels)) installControl(panel);
+    if (focused && !canFocus(focused.panel)) focused = undefined;
     const native = [...document.querySelectorAll('dialog:modal')].at(-1);
-    const target = native ? (enabled || native.matches(printSelector) ? native : null)
-      : opened.findLast(panel => !panel.matches(fullscreen));
+    const target = native ? (native.matches(printSelector) ? native : null) : focused?.panel;
     if (active?.panel === target) {
       if (active) lockBackground(active);
       return;
     }
-    const restoreFocus = Boolean(active);
-    if (!active && target) returnFocus = document.activeElement;
     deactivate();
     if (target) activate(target);
-    else if (restoreFocus && !native && returnFocus?.isConnected) returnFocus.focus({preventScroll:true});
   }
 
   function schedule() {
@@ -544,7 +574,7 @@
         active.panel.querySelector(':popover-open')) return;
     event.preventDefault();
     event.stopPropagation();
-    close(active);
+    leaveFocus();
   });
   window.addEventListener('resize',() => {
     if (!active?.geometry.has('left')) return;
@@ -553,15 +583,15 @@
   });
   document.addEventListener('toggle',schedule,true);
   document.addEventListener('fullscreenchange',schedule);
+  const trackedPanels = focusPanels + ',' + printSelector + ',dialog,[data-nexus-focus-window]';
   new MutationObserver(records => {
     if (records.some(({target,addedNodes,removedNodes,type}) => type === 'attributes'
-      ? target.matches(panels)
-      : target.id === 'classroom-settings-panel' ||
-        [...addedNodes,...removedNodes].some(node => node.nodeType === 1 && (node.matches(panels) || node.querySelector(panels))))) schedule();
+      ? target.matches(trackedPanels) || target === focused?.panel
+      : [...addedNodes,...removedNodes].some(node => node.nodeType === 1 &&
+        (node.matches(trackedPanels) || node.querySelector(trackedPanels) ||
+          (target.closest?.(focusPanels) && node.matches('header,form,[class*="header"],[class*="titlebar"]')))))) schedule();
   }).observe(document.body,{subtree:true,childList:true,attributes:true,
-    attributeFilter:['hidden','open','class','data-nexus-floating','data-floating-controls','data-regents-screen','data-equation-maximized',
-      'data-image-expanded','data-visual-expanded','data-lesson-popout-expanded']});
-  // Panels already visible at load belong to the underlying lesson layout.
-  if (enabled) previous = new Set([...document.querySelectorAll(panels)].filter(visible));
+    attributeFilter:['hidden','open','data-popout-placement','data-lesson-dock','data-pane3-calculator',
+      'data-regents-screen','data-equation-maximized','data-image-expanded','data-visual-expanded','data-lesson-popout-expanded']});
   schedule();
 })();
