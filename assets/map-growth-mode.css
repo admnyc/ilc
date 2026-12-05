@@ -126,6 +126,21 @@ html body[data-nexus-mode="map-growth"] :is(#overview-views, #objective-actions-
 
 #nexus-map-growth .map-growth-session-actions [role="status"] { font-size: .8em; }
 
+#nexus-map-growth .map-growth-written-steps {
+  margin: .35em 0 .6em;
+  padding-inline-start: 1.45em;
+}
+#nexus-map-growth .map-growth-written-steps li + li { margin-top: .28em; }
+#nexus-map-growth .map-growth-student-link {
+  display: inline-block;
+  padding: .3em .6em;
+  border: 1px solid var(--site-accent, #135e68);
+  border-radius: 6px;
+  background: var(--site-surface, #fff);
+  font-weight: 700;
+}
+#nexus-map-growth:has(#map-growth-visual[hidden]) .map-growth-visual-student-link { display: none; }
+
 #nexus-map-growth table.map-growth-steps > thead { background: var(--site-surface, #fff); }
 #nexus-map-growth table.map-growth-steps th:first-child {
   width: 1%;

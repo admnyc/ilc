@@ -15,31 +15,45 @@
       <h1 id="nexus-map-growth-title">MAP Growth Assessment</h1>
     </header>
     <div class="map-growth-columns">
-      <section aria-labelledby="map-growth-login-title">
-        <h2 id="map-growth-login-title">Student login instructions</h2>
-        <table class="map-growth-steps" aria-labelledby="map-growth-login-title">
-          <thead><tr><th scope="col">Step</th><th scope="col">On your school laptop</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">1</th><td>
-              <div class="map-growth-launch-step">
-                <span>At sign-in, choose <strong>Apps</strong> → <strong>NWEA Secure Testing</strong>.</span>
-                <span class="map-growth-laptop-photo">
-                  <img src="./assets/map-growth-school-laptop.webp" width="972" height="475" alt="School laptop sign-in screen showing Apps and NWEA Secure Testing.">
-                </span>
-              </div>
-            </td></tr>
-            <tr><th scope="row">2</th><td>Enter the <strong>Session Name</strong> and <strong>Passcode</strong> shown on the board.</td></tr>
-            <tr><th scope="row">3</th><td>Choose <strong>your own name</strong>.</td></tr>
-            <tr><th scope="row">4</th><td>
-              Select the test your teacher assigns:
-              <ul class="map-growth-test-options" aria-label="Assigned test options">
-                <li>Growth: Algebra I NY 2017</li>
-                <li>Growth: Spanish Math 6+ NY 2017</li>
-              </ul>
-            </td></tr>
-            <tr><th scope="row">5</th><td>Wait for your teacher to confirm, then select <strong>Start Test</strong>.</td></tr>
-          </tbody>
-        </table>
+      <section aria-label="MAP Growth student instructions">
+        <div class="map-growth-tabs" role="tablist" aria-label="MAP Growth student instructions">
+          <button type="button" id="map-growth-login-tab" role="tab" aria-selected="true" aria-controls="map-growth-login">Student Login Instructions</button>
+          <button type="button" id="map-growth-visual-tab" role="tab" aria-selected="false" aria-controls="map-growth-visual" tabindex="-1">Visual Instructions</button>
+        </div>
+        <div id="map-growth-login" role="tabpanel" aria-labelledby="map-growth-login-tab" tabindex="0">
+          <ol class="map-growth-written-steps">
+            <li>Open the NWEA Secure Testing app or follow your teacher’s directions to use the browser.</li>
+            <li>Enter the session name and password your teacher displays.</li>
+            <li>Choose your own name and wait for your teacher to confirm.</li>
+            <li>Select <strong>Start Test</strong> when prompted.</li>
+          </ol>
+          <a class="map-growth-student-link" href="https://test.mapnwea.org/" target="_blank" rel="noopener">Open Student Testing ↗</a>
+        </div>
+        <div id="map-growth-visual" role="tabpanel" aria-labelledby="map-growth-visual-tab" tabindex="0" hidden>
+          <table class="map-growth-steps" aria-labelledby="map-growth-visual-tab">
+            <thead><tr><th scope="col">Step</th><th scope="col">On your school laptop</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">1</th><td>
+                <div class="map-growth-launch-step">
+                  <span>At sign-in, choose <strong>Apps</strong> → <strong>NWEA Secure Testing</strong>.</span>
+                  <span class="map-growth-laptop-photo">
+                    <img src="./assets/map-growth-school-laptop.webp" width="972" height="475" alt="School laptop sign-in screen showing Apps and NWEA Secure Testing.">
+                  </span>
+                </div>
+              </td></tr>
+              <tr><th scope="row">2</th><td>Enter the <strong>Session Name</strong> and <strong>Passcode</strong> shown on the board.</td></tr>
+              <tr><th scope="row">3</th><td>Choose <strong>your own name</strong>.</td></tr>
+              <tr><th scope="row">4</th><td>
+                Select the test your teacher assigns:
+                <ul class="map-growth-test-options" aria-label="Assigned test options">
+                  <li>Growth: Algebra I NY 2017</li>
+                  <li>Growth: Spanish Math 6+ NY 2017</li>
+                </ul>
+              </td></tr>
+              <tr><th scope="row">5</th><td>Wait for your teacher to confirm, then select <strong>Start Test</strong>.</td></tr>
+            </tbody>
+          </table>
+        </div>
       </section>
       <section class="map-growth-reference">
         <div class="map-growth-tabs" role="tablist" aria-label="MAP Growth testing information">
@@ -74,7 +88,7 @@
       </section>
     </div>
     <nav aria-label="MAP Growth resources">
-      <a href="https://test.mapnwea.org/" target="_blank" rel="noopener">Open Student Testing ↗</a>
+      <a class="map-growth-visual-student-link" href="https://test.mapnwea.org/" target="_blank" rel="noopener">Open Student Testing ↗</a>
       <a href="https://nyc-admin.mapnwea.org/" target="_blank" rel="noopener">NYCPS proctor sign-in ↗</a>
       <a href="https://www.k478.org/more/map-growth" target="_blank" rel="noopener">Brooklyn Nexus login resources ↗</a>
       <a href="https://infohub.nyced.org/nycps-topics/performance-assessment/periodic-assessment/map-growth" target="_blank" rel="noopener">NYCPS InfoHub ↗</a>
@@ -86,7 +100,6 @@
     document.getElementById('classroom-settings-toggle')?.click();
   });
 
-  const tabs = [...page.querySelectorAll('[role="tab"]')];
   const form = page.querySelector('.map-growth-session-fields');
   const inputs = [...form.querySelectorAll('input')];
   const course = form.elements.namedItem('course');
@@ -114,34 +127,40 @@
   });
   form.addEventListener('input', () => { status.textContent = ''; });
 
-  function selectTab(selected) {
-    for (const tab of tabs) {
-      const active = tab === selected;
-      tab.setAttribute('aria-selected', String(active));
-      tab.tabIndex = active ? 0 : -1;
-      page.querySelector('#' + tab.getAttribute('aria-controls')).hidden = !active;
-    }
+  function syncDefaultCourse() {
     if (course.dataset.edited !== 'true') {
       course.value = document.getElementById('course-select')?.value || '';
     }
   }
 
   course.addEventListener('input', () => { course.dataset.edited = 'true'; });
-  for (const tab of tabs) {
-    tab.addEventListener('click', () => selectTab(tab));
-    tab.addEventListener('keydown', event => {
-      const index = tabs.indexOf(tab);
-      const next = {
-        ArrowLeft: (index + tabs.length - 1) % tabs.length,
-        ArrowRight: (index + 1) % tabs.length,
-        Home: 0,
-        End: tabs.length - 1
-      }[event.key];
-      if (next === undefined) return;
-      event.preventDefault();
-      selectTab(tabs[next]);
-      tabs[next].focus();
-    });
+  for (const tablist of page.querySelectorAll('[role="tablist"]')) {
+    const tabs = [...tablist.querySelectorAll('[role="tab"]')];
+    const selectTab = selected => {
+      for (const tab of tabs) {
+        const active = tab === selected;
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+      }
+      if (selected.id === 'map-growth-session-tab') syncDefaultCourse();
+    };
+    for (const tab of tabs) {
+      tab.addEventListener('click', () => selectTab(tab));
+      tab.addEventListener('keydown', event => {
+        const index = tabs.indexOf(tab);
+        const next = {
+          ArrowLeft: (index + tabs.length - 1) % tabs.length,
+          ArrowRight: (index + 1) % tabs.length,
+          Home: 0,
+          End: tabs.length - 1
+        }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        selectTab(tabs[next]);
+        tabs[next].focus();
+      });
+    }
   }
 
   let wasActive = false;
@@ -149,7 +168,7 @@
     const currentMode = mode.get().mode;
     const active = currentMode === 'map-growth';
     page.hidden = !active;
-    if (active && !wasActive) selectTab(tabs.find(tab => tab.getAttribute('aria-selected') === 'true'));
+    if (active && !wasActive) syncDefaultCourse();
     if (active || (wasActive && currentMode !== 'assessment')) {
       window.nexusRefreshLessonObjective();
     }
