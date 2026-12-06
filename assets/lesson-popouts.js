@@ -14,7 +14,7 @@
   const titlebars = new WeakMap();
   let order = 0;
   let pendingReveal;
-  let observedColumn;
+  let columnNavigation;
   let scrollRunway;
 
   function move(panel, host) {
@@ -178,9 +178,27 @@
     scrollRunway.style.height = height + 'px';
   }
 
-  function prepareColumnScrolling(column) {
-    if (column === observedColumn) return;
-    observedColumn = column;
+  function installColumnNavigation(column) {
+    const rail = document.getElementById('passage-control-rail');
+    if (!rail || columnNavigation) return;
+    columnNavigation = document.createElement('div');
+    columnNavigation.className = 'lesson-column-navigation';
+    columnNavigation.setAttribute('role', 'group');
+    columnNavigation.setAttribute('aria-label', 'Column 2 popout navigation');
+    for (const [direction, symbol, label] of [[-1, '↑', 'Previous popout in column 2'], [1, '↓', 'Next popout in column 2']]) {
+      const button = control(symbol, label, 'nexus-reveal-button', () => {
+        const cards = orderedCards(column);
+        const top = column.getBoundingClientRect().top + column.clientTop;
+        const next = direction > 0
+          ? (column.scrollTop < 2 ? cards[1] : cards.find(card => cardTop(card) > top + 2))
+          : cards.findLast(card => cardTop(card) < top - 2);
+        if (next) reveal(next);
+        else column.scrollBy({top: direction * column.clientHeight * .8});
+      });
+      button.setAttribute('aria-controls', column.id);
+      columnNavigation.append(button);
+    }
+    rail.prepend(columnNavigation);
     if (!column.hasAttribute('tabindex')) column.tabIndex = 0;
     new ResizeObserver(queueColumnRunway).observe(column);
     queueColumnRunway();
@@ -196,7 +214,7 @@
       pendingReveal = null;
       const column = document.getElementById('nexus-overview-framing');
       if (latest.parentElement !== column || latest.hidden || !latest.getClientRects().length) return;
-      prepareColumnScrolling(column);
+      installColumnNavigation(column);
       updateColumnRunway(column);
       if (document.documentElement.dataset.nexusEdition === 'mobile' && innerWidth <= 700) {
         latest.scrollIntoView({block:'start', inline:'nearest'});
@@ -211,7 +229,7 @@
   window.revealNexusLessonPopout = reveal;
   window.dockNexusLessonPopout = dock;
   window.isNexusLessonPopout = isLessonPopout;
-  window.installNexusColumnNavigation = prepareColumnScrolling;
+  window.installNexusColumnNavigation = installColumnNavigation;
   window.refreshNexusColumnNavigation = queueColumnRunway;
   window.orderNexusLessonPopout = orderCard;
   window.prepareNexusFramingCard = prepareTitlebar;
