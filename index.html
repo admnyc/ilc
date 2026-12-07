@@ -4919,4 +4919,11 @@ html body #lesson-panes#lesson-panes.lesson-directly-below-progress > #materials
 }
 </style>
 <script defer src="./assets/daily-guide.js?v=20261207-calendar-settings"></script>
+<style id="nexus-phase-timer-under-icon">
+html body #lesson-progress-left > button {grid-template-rows:auto 20px minmax(0,1fr)!important}
+html body #lesson-progress-left .vertical-phase-icon {grid-row:1!important}
+html body #lesson-progress-left .vertical-phase-time {grid-row:2!important}
+html body #lesson-progress-left .vertical-phase-label {grid-row:3!important}
+@media(max-height:600px){html body #lesson-progress-left > button {grid-template-rows:auto 18px minmax(0,1fr)!important}}
+</style>
 </body></html>
