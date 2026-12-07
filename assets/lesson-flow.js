@@ -1429,8 +1429,8 @@ function positionFloatingWorkbookPage(){
  const text=box.querySelector('.objective-phase-page:not([hidden])>.objective-phase-page-text');
  if(text)text.tabIndex=text.scrollWidth>text.clientWidth?0:-1;
  const halfW=box.offsetWidth/2,halfH=box.offsetHeight/2;
- const defaultX=anchor?.width?(anchor.left+anchor.width/2-pane.left)/scale-parent.clientLeft:width/2;
- const defaultY=anchor?.width?(anchor.bottom-pane.top)/scale-parent.clientTop+halfH+4:halfH+8;
+ const defaultX=width/2;
+ const defaultY=height-halfH-8;
  const x=floatingPagePosition?floatingPagePosition.x*width:defaultX;
  const y=floatingPagePosition?floatingPagePosition.y*height:defaultY;
  box.style.left=Math.max(halfW+8,Math.min(width-halfW-8,x))+'px';
