@@ -1578,7 +1578,9 @@
     function install(actions,card,section,doc,pageLabel) {
       const menu = actions.parentElement;
       const bar = menu.parentElement;
-      if (card.contains(bar) || !card.querySelector('.heading-controls-panel')) updatePageBadge(bar,pageLabel);
+      const titleBar = card.querySelector('.compact-material-title');
+      if (titleBar) updatePageBadge(titleBar,pageLabel);
+      else if (bar.matches('header,.im-c-card-heading,.im-c-problem__heading,.im-c-problem__heading-title')) updatePageBadge(bar,pageLabel);
       const existing = menuButtons.get(menu);
       if (existing) {
         materialControlCards.set(existing,card);
