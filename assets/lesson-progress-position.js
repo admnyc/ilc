@@ -1,9 +1,10 @@
 (() => {
   const original = document.getElementById('objective-phase-progress');
-  let saved = 'top';
-
+  const positionKey = 'nexus-full-progress-position-v2';
+  let initialPosition = 'top';
+  try {if (localStorage.getItem(positionKey) === 'left') initialPosition = 'left';} catch {}
   // Set the layout before weather or typography initialization can run.
-  document.body.dataset.progressPosition = saved;
+  document.body.dataset.progressPosition = initialPosition;
   const rail = document.createElement('nav');
   rail.id = 'lesson-progress-left';
   rail.setAttribute('aria-label','Lesson phases');
@@ -64,10 +65,10 @@
       right:0!important;left:auto!important;
     }
     #objective-weather-box {
-      --weather-font:var(--objective-label-size,26px);
+      --weather-font:calc(var(--objective-label-size,26px) * .82);
       --weather-family:var(--objective-label-family,Georgia,serif);
       --weather-line-height:var(--objective-label-line-height,1.15em);
-      --weather-gear-size:min(var(--weather-line-height),calc(var(--weather-font) * .8));
+      --weather-gear-size:min(var(--weather-line-height),calc(var(--objective-label-size,26px) * .8));
       grid-column:3!important;grid-row:2!important;align-self:start;justify-self:start;
       display:grid;grid-template-columns:max-content;grid-template-rows:auto auto;
       border:1px solid #8db7db;border-radius:8px;padding:0 4px;box-sizing:border-box;
@@ -270,7 +271,6 @@
     document.body.dataset.progressPosition = position;
     rail.hidden = position !== 'left';
     rail.style.display = position === 'left' ? '' : 'none';
-    try {localStorage.setItem('nexus-progress-position',position);} catch {}
     placeWeather();
     fitLabels();
     window.dispatchEvent(new Event('resize'));
@@ -282,12 +282,15 @@
     field.className = 'classroom-setting-field';
     field.textContent = 'Lesson progress position';
     const select = document.createElement('select');
-    select.add(new Option('Across the top','top'));
-
+    select.add(new Option('Horizontal','top'));
+    select.add(new Option('Down the left side','left'));
     select.value = document.body.dataset.progressPosition;
-    select.onchange = () => setPosition(select.value);
+    select.onchange = () => {
+      try {localStorage.setItem(positionKey,select.value);} catch {}
+      setPosition(select.value);
+    };
     field.append(select);
     dialog.append(field);
   };
-  setPosition(saved);
+  setPosition(initialPosition);
 })();
