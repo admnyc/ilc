@@ -1,12 +1,12 @@
 
 (() => {
   const lessonPopouts = new Set([
-    'framing-dialog', 'lesson-title-popout', 'classroom-forecast', 'objective-vocabulary-panel', 'vocabulary-dialog',
+    'student-tools-pane', 'framing-dialog', 'lesson-title-popout', 'classroom-forecast', 'objective-vocabulary-panel', 'vocabulary-dialog',
     'lesson-standard-popout', 'instructional-routines-popout',
     'passage-animation-panel', 'box-construction-animation', 'enlarged-selection-panel',
     'lesson-reference-pane', 'lesson-long-division', 'lesson-written-solution',
     'nysed-regents-resources', 'nysed-reference-popout',
-    'face-clock-dialog', 'spectrum-news-column-two', 'browser-tool-pane', 'mathematician-feature'
+    'face-clock-dialog', 'spectrum-news-column-two', 'browser-tool-pane', 'mathematician-feature', 'desmos-geometry-panel', 'desmos-graphing-panel'
   ]);
   const expanded = '[data-equation-maximized],[data-image-expanded],[data-regents-expanded],[data-visual-expanded],[data-lesson-popout-expanded]';
   const geometry = ['position', 'inset', 'left', 'right', 'top', 'bottom', 'width',
@@ -14,8 +14,9 @@
   const titlebars = new WeakMap();
   let order = 0;
   let pendingReveal;
-  let columnNavigation;
+  let observedColumn;
   let scrollRunway;
+  let blankScrollHeight = 0;
 
   function move(panel, host) {
     if (panel.parentElement === host) return;
@@ -42,7 +43,7 @@
     if (titlebars.has(panel)) return;
     const home = panel.parentElement;
     const label = panel.getAttribute('aria-label') || panel.querySelector('h3,strong,h2')?.textContent.trim() || 'Lesson material';
-    let header = panel.querySelector(':scope>header,:scope>.standard-handle,:scope>.web-tool-header,:scope>.face-clock-header,:scope>.objective-vocabulary-header,:scope>.vocabulary-dialog-header,:scope>.zoom-surface>.zoom-controls,:scope>.framing-dialog-card>.framing-dialog-top,:scope>form');
+    let header = panel.querySelector(':scope>.student-tools-bar,:scope>header,:scope>.standard-handle,:scope>.web-tool-header,:scope>.face-clock-header,:scope>.objective-vocabulary-header,:scope>.vocabulary-dialog-header,:scope>.zoom-surface>.zoom-controls,:scope>.framing-dialog-card>.framing-dialog-top,:scope>form');
     if (!header) {
       header = document.createElement('header');
       const heading = panel.querySelector(':scope>h3,:scope>h2');
@@ -105,11 +106,10 @@
   }
 
   function isLessonPopout(panel) {
-    return lessonPopouts.has(panel.id) || panel.matches('.lesson-graph-review,.nexus-solution-popout,.nexus-illustrated-visual,.classroom-image-zoom');
+    return lessonPopouts.has(panel.id) || panel.hasAttribute('data-calculator-column2') || panel.matches('.lesson-graph-review,.nexus-solution-popout,.nexus-illustrated-visual,.classroom-image-zoom');
   }
 
   function dock(panel) {
-    if (panel?.id === 'lesson-standard-popout' && panel.hasAttribute('data-edia-standards')) return true;
     if (panel?.hasAttribute('data-nexus-focus-window') && !panel.matches(expanded)) return true;
     const column = document.getElementById('nexus-overview-framing');
     if (!panel || !isLessonPopout(panel)) return false;
@@ -127,7 +127,7 @@
     if (panel.hidden || (panel.tagName === 'DIALOG' && !panel.open)) return true;
     const opening = !panel.style.order;
     orderCard(panel);
-    prepareTitlebar(panel);
+    if (!panel.hasAttribute('data-calculator-tool')) prepareTitlebar(panel);
     if (panel.parentElement !== column || !panel.hasAttribute('data-lesson-dock')) {
       for (const name of geometry) panel.style.removeProperty(name);
       delete panel.dataset.userPosition;
@@ -171,34 +171,20 @@
     const cards = orderedCards(column);
     const last = cards.at(-1);
     // Keep the last card reachable by native scrolling even after navigating back up.
-    const height = cards.length > 1
-      ? Math.max(0, Math.ceil(column.clientHeight - (last.getBoundingClientRect().height)))
-      : 0;
+    const baseHeight = Math.max(column.clientHeight, cards.length > 1 ? column.clientHeight - last.getBoundingClientRect().height : 0);
+    const height = Math.ceil(Math.max(baseHeight, blankScrollHeight));
     scrollRunway.hidden = height === 0;
-    scrollRunway.style.height = height + 'px';
+    if (scrollRunway.style.height !== height + 'px') scrollRunway.style.height = height + 'px';
   }
 
-  function installColumnNavigation(column) {
-    const rail = document.getElementById('passage-control-rail');
-    if (!rail || columnNavigation) return;
-    columnNavigation = document.createElement('div');
-    columnNavigation.className = 'lesson-column-navigation';
-    columnNavigation.setAttribute('role', 'group');
-    columnNavigation.setAttribute('aria-label', 'Column 2 popout navigation');
-    for (const [direction, symbol, label] of [[-1, '↑', 'Previous popout in column 2'], [1, '↓', 'Next popout in column 2']]) {
-      const button = control(symbol, label, 'nexus-reveal-button', () => {
-        const cards = orderedCards(column);
-        const top = column.getBoundingClientRect().top + column.clientTop;
-        const next = direction > 0
-          ? (column.scrollTop < 2 ? cards[1] : cards.find(card => cardTop(card) > top + 2))
-          : cards.findLast(card => cardTop(card) < top - 2);
-        if (next) reveal(next);
-        else column.scrollBy({top: direction * column.clientHeight * .8});
-      });
-      button.setAttribute('aria-controls', column.id);
-      columnNavigation.append(button);
-    }
-    rail.prepend(columnNavigation);
+  function prepareColumnScrolling(column) {
+    if (column === observedColumn) return;
+    observedColumn = column;
+    column.addEventListener('scroll', () => {
+      if (!scrollRunway || column.scrollTop + column.clientHeight < column.scrollHeight - column.clientHeight / 2) return;
+      blankScrollHeight = Math.max(blankScrollHeight, scrollRunway.offsetHeight) + column.clientHeight;
+      queueColumnRunway();
+    }, {passive:true});
     if (!column.hasAttribute('tabindex')) column.tabIndex = 0;
     new ResizeObserver(queueColumnRunway).observe(column);
     queueColumnRunway();
@@ -214,7 +200,7 @@
       pendingReveal = null;
       const column = document.getElementById('nexus-overview-framing');
       if (latest.parentElement !== column || latest.hidden || !latest.getClientRects().length) return;
-      installColumnNavigation(column);
+      prepareColumnScrolling(column);
       updateColumnRunway(column);
       if (document.documentElement.dataset.nexusEdition === 'mobile' && innerWidth <= 700) {
         latest.scrollIntoView({block:'start', inline:'nearest'});
@@ -229,10 +215,57 @@
   window.revealNexusLessonPopout = reveal;
   window.dockNexusLessonPopout = dock;
   window.isNexusLessonPopout = isLessonPopout;
-  window.installNexusColumnNavigation = installColumnNavigation;
+  window.installNexusColumnNavigation = prepareColumnScrolling;
   window.refreshNexusColumnNavigation = queueColumnRunway;
   window.orderNexusLessonPopout = orderCard;
   window.prepareNexusFramingCard = prepareTitlebar;
+
+  const graphingLauncher = document.getElementById('open-desmos');
+  if (graphingLauncher && new URLSearchParams(location.search).get('desmos') !== 'external') {
+    const calculatorUrl = 'https://www.desmos.com/calculator';
+    let graphingPanel;
+    graphingLauncher.setAttribute('aria-expanded', 'false');
+
+    function closeGraphing() {
+      graphingPanel.hidden = true;
+      graphingLauncher.setAttribute('aria-expanded', 'false');
+      graphingLauncher.focus({preventScroll:true});
+    }
+
+    // The toolbar button also has a handler for the original calculator route.
+    // Capture only a plain activation of this button for the Column 2 workspace.
+    graphingLauncher.addEventListener('click', event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+          !document.getElementById('nexus-overview-framing')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (graphingPanel && !graphingPanel.hidden) {
+        closeGraphing();
+        return;
+      }
+
+      if (!graphingPanel) {
+        graphingPanel = document.createElement('section');
+        graphingPanel.id = 'desmos-graphing-panel';
+        graphingPanel.setAttribute('aria-label', 'Desmos Graphing Calculator');
+        graphingPanel.innerHTML = '<header><strong>Desmos Graphing Calculator</strong>' +
+          '<a class="desmos-graphing-external" target="_blank" rel="noopener" aria-label="Open Desmos Graphing Calculator in a new tab" title="Open in new tab">↗</a>' +
+          '<button type="button" data-close aria-label="Close Desmos Graphing Calculator">×</button></header>' +
+          '<iframe title="Desmos Graphing Calculator workspace" allowfullscreen></iframe>';
+        graphingPanel.querySelector('a').href = calculatorUrl;
+        graphingPanel.querySelector('[data-close]').addEventListener('click', closeGraphing);
+        graphingLauncher.setAttribute('aria-controls', graphingPanel.id);
+        document.body.append(graphingPanel);
+      }
+      graphingPanel.hidden = false;
+      orderCard(graphingPanel, true);
+      dock(graphingPanel);
+      const frame = graphingPanel.querySelector('iframe');
+      if (!frame.hasAttribute('src')) frame.src = calculatorUrl;
+      graphingLauncher.setAttribute('aria-expanded', 'true');
+      reveal(graphingPanel);
+    }, {capture:true});
+  }
 
   new MutationObserver(records => {
     for (const {target: panel, attributeName} of records) {
@@ -254,10 +287,13 @@
 
 (() => {
   const printSelector = '#nexus-print-center';
+  const calculatorControls = '[data-calculator-tool],#restore-minimized-calculator,#pane3-width-grip,' +
+    '#open-ti84,#open-desmos,#open-ti84-material,#open-desmos-material,[data-focus-calculator]';
   const focusIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>';
   const columnTwo = '#nexus-overview-framing > :is(section,dialog,[data-lesson-dock]),' +
     '#nexus-overview-framing #learning-check-prompts,[data-popout-placement="column2"]';
-  const focusPanels = columnTwo + ',#calculator-dialog[data-pane3-calculator]';
+  const focusPanels = columnTwo + ',' +
+    'section[id^="nexus-framing-"][data-nexus-focus-window]';
   const fullscreen = '[data-regents-screen],[data-equation-maximized],[data-image-expanded],' +
     '[data-visual-expanded],.illustrated-fullscreen,[data-lesson-popout-expanded]';
   const animationPanels = '#passage-animation-panel,#box-construction-animation';
@@ -291,7 +327,7 @@
       border-radius:8px;background:var(--site-border,#91b7ad);
     }
     html body #nexus-overview-framing > [data-lesson-dock]:not([data-nexus-focus-window],#face-clock-dialog) {
-      --popout-paper:color-mix(in srgb,var(--site-surface,#fff) 88%,var(--site-tint,#edf6f1));
+      --popout-paper:var(--lesson-popout-surface,color-mix(in srgb,var(--site-surface,#fff) 88%,var(--site-tint,#edf6f1)));
       background:var(--popout-paper)!important;
     }
     #nexus-overview-framing #face-clock-dialog[data-lesson-dock]:not([data-nexus-focus-window]) .face-clock-body {
@@ -335,7 +371,7 @@
     #face-clock-dialog .face-clock-flow-track {background:var(--site-tint,#edf6f1)}
     #face-clock-dialog #face-clock-flow-progress {background:var(--clock-accent)}
     html body #face-clock-dialog#face-clock-dialog > .face-clock-header.face-clock-header {
-      --clock-button-size:38px;
+      --clock-button-size:44px;
       justify-content:flex-end!important;align-items:center!important;flex-wrap:wrap!important;
     }
     #face-clock-dialog #face-clock-title[hidden] {display:none!important}
@@ -364,7 +400,7 @@
   function contentZoomStyles(root) {
     return `
       html body :is(${root},${root} :has(.nexus-focus-titlebar):not(.nexus-focus-titlebar))
-        > :not(.nexus-focus-titlebar,:has(.nexus-focus-titlebar),.nexus-focus-close,.nexus-focus-stretch,.nexus-focus-resize,canvas,.pane-ink-tools,.spectrum-video-viewport) {
+        > :not(.nexus-focus-titlebar,:has(.nexus-focus-titlebar),.nexus-focus-exit,.nexus-focus-stretch,.nexus-focus-resize,canvas,.pane-ink-tools,.nexus-focus-writing-space,.spectrum-video-viewport) {
         zoom:var(--nexus-focus-content-zoom,1);
       }
     `;
@@ -381,7 +417,7 @@
       overflow:hidden!important;overscroll-behavior:none;
     }
     html body [data-nexus-focus-window] {
-      overscroll-behavior:contain;
+      overscroll-behavior:contain;border-radius:0!important;
     }
     ${toolStyles}
     ${contentZoomStyles(scalablePanel)}
@@ -390,16 +426,29 @@
       display:grid!important;place-items:center;box-sizing:border-box!important;
       width:22px!important;height:22px!important;min-width:0!important;min-height:0!important;
       margin:0!important;padding:2px!important;border:0!important;background:#fff!important;color:#173451!important;
-      border-radius:3px;z-index:2147483647!important;cursor:nwse-resize!important;touch-action:none;
+      border-radius:0;z-index:2147483647!important;cursor:nwse-resize!important;touch-action:none;
     }
     .nexus-focus-resize svg {width:100%;height:100%;pointer-events:none}
     html body [data-nexus-focus-window] > .floating-resize-grip {display:none!important}
     html body [data-nexus-focus-window]::backdrop {
-      background:#fff!important;touch-action:none;
+      background:var(--site-tint,#e1f5ef)!important;touch-action:none;
       inset:var(--focus-backdrop-top,0px) var(--focus-backdrop-right,0px) 0 var(--focus-backdrop-left,0px);
+    }
+    html body [data-nexus-focus-window]:not(:modal)::backdrop,
+    html body #student-tools-pane[data-focus-companion]::backdrop {
+      pointer-events:none;
+    }
+    html body #student-tools-pane#student-tools-pane[data-focus-companion]:popover-open {
+      position:fixed!important;inset:auto!important;
+      top:min(var(--focus-backdrop-top,0px),25dvh)!important;
+      right:calc(var(--focus-backdrop-right,0px) + 8px)!important;
+      width:min(440px,calc(100vw - var(--focus-backdrop-right,0px) - 16px))!important;
+      max-height:70dvh!important;margin:0!important;overflow:auto!important;
+      box-shadow:0 4px 18px #0004;
     }
     html body [data-nexus-focus-window] .nexus-focus-titlebar {
       cursor:grab!important;touch-action:none;user-select:none;flex-wrap:wrap!important;
+      background-color:var(--popout-paper,#fff);
     }
     html body [data-nexus-focus-window][data-focus-dragging] .nexus-focus-titlebar {cursor:grabbing!important}
     html body [data-nexus-focus-window] .nexus-focus-sticky {
@@ -432,7 +481,7 @@
       flex:1 1 0;height:auto!important;max-height:none!important;
     }
     html body [data-nexus-focus-window] .nexus-focus-titlebar>.pane-ink-tools {
-      position:static!important;margin-inline-end:auto;align-self:flex-start;
+      position:static!important;margin-inline-end:0;align-self:center;
     }
     html body [data-nexus-focus-window] .nexus-focus-titlebar>button.nexus-focus-stretch {
       display:inline-grid!important;place-items:center;align-self:flex-start;flex:none;
@@ -440,16 +489,24 @@
       border:1px solid var(--site-border,#91b7c0);border-radius:6px;
       background:var(--site-tint,#e1f5ef);color:var(--site-ink,#173451);cursor:pointer;
     }
-    html body [data-nexus-focus-window] .nexus-focus-stretch svg {
+    html body [data-nexus-focus-window] :is(.nexus-focus-stretch,.nexus-focus-exit) svg {
       display:block;width:20px;height:20px;pointer-events:none;
     }
     html body #nexus-print-center>.nexus-focus-titlebar {
       display:flex;align-items:center;gap:6px;padding:4px 0;
       background:var(--site-surface,#fff);
     }
-    html body #nexus-print-center>.nexus-focus-titlebar>.nexus-focus-close {margin-inline-start:auto}
-    html body [data-nexus-focus-window] .nexus-focus-titlebar>button.nexus-focus-close {
+    html body #nexus-print-center>.nexus-focus-titlebar>.nexus-focus-exit {margin-inline-start:auto}
+    html body [data-nexus-focus-window] .nexus-focus-titlebar>button.nexus-focus-exit {
       order:0!important;flex:none;align-self:flex-start;
+    }
+    html body [data-nexus-focus-window] .nexus-focus-titlebar > button:is(.nexus-focus-exit,.nexus-focus-stretch),
+    html body [data-nexus-focus-window] .nexus-focus-titlebar > .heading-controls-menu > summary {
+      display:inline-grid!important;place-items:center!important;box-sizing:border-box!important;
+      width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;
+      max-width:44px!important;max-height:44px!important;padding:6px!important;margin-block:0!important;
+      border:1px solid var(--site-border,#91b7c0)!important;border-radius:6px!important;
+      font:20px/1 Arial,sans-serif!important;align-self:flex-start!important;
     }
     html body button.nexus-focus-toggle {display:none!important}
     html body :is(${focusPanels}):not(:is(${fullscreen})) button.nexus-focus-toggle {
@@ -481,6 +538,7 @@
   const madeInert = new Set();
   let focused;
   let active;
+  let studentCompanion;
   let queued = false;
 
   function nativeModal(panel) {
@@ -498,8 +556,11 @@
   }
 
   function installControl(panel) {
+    if (panel.hasAttribute('data-calculator-tool')) return;
     const header = panel.querySelector(titlebars);
-    if (!header || controls.get(panel)?.parentElement === header) return;
+    const existing = controls.get(panel);
+    if (!header || (existing && header.contains(existing))) return;
+    existing?.remove();
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'nexus-focus-toggle';
@@ -538,9 +599,9 @@
 
   window.focusNexusLessonAnimation = (panel,doc) => {
     if (active?.material?.doc !== doc || !panel.matches(animationPanels) || panel.hidden) return;
-    const {preferredWidth,preferredHeight,manualLeft,manualTop} = active;
+    const {preferredWidth,preferredHeight,manualTop,manualLeft,alignBelowObjective,pane3Slot} = active;
     const view = doc.defaultView;
-    focused.resume = {preferredWidth,preferredHeight,manualLeft,manualTop,
+    focused.resume = {preferredWidth,preferredHeight,manualTop,manualLeft,alignBelowObjective,docked:Boolean(pane3Slot),
       top:active.panel.getBoundingClientRect().top,scroll:[view.scrollX,view.scrollY]};
     focused = {panel,returnTo:focused};
     sync();
@@ -563,47 +624,104 @@
     for (const card of cards) {
       if (!visible(card)) continue;
       const bounds = card.getBoundingClientRect();
-      if (bounds.bottom > 0 && bounds.top < innerHeight / 2) return bounds.bottom;
+      if (bounds.bottom <= 0 || bounds.top >= innerHeight / 2) continue;
+      const headlines = document.querySelector('html[data-headlines-placement="below"] main.shell > #announcement-bar');
+      return headlines && visible(headlines) ? Math.max(bounds.bottom,headlines.getBoundingClientRect().bottom) : bounds.bottom;
     }
     return 0;
   }
 
-  function lessonBounds() {
+  function visiblePhaseRail() {
+    const rail = document.getElementById('lesson-progress-left');
+    return rail && visible(rail) ? rail : null;
+  }
+
+  function regentsFocusTop() {
+    const chrome = document.querySelectorAll(
+      '#learning-header .header-objective-copy,#objective-side-slot .header-objective-copy,' +
+      '#announcement-bar,#objective-phase-progress'
+    );
+    const bottom = Math.max(0,...[...chrome].filter(visible).map(node=>node.getBoundingClientRect().bottom));
+    return Math.min(bottom,Math.max(0,innerHeight - 48));
+  }
+
+  function focusPageBounds() {
     function verticalRail(id) {
       const rail = document.getElementById(id);
-      if (!rail || getComputedStyle(rail).visibility !== 'visible') return;
+      if (!rail || !visible(rail)) return;
       const rect = rail.getBoundingClientRect();
-      if (rect.width && rect.height > rect.width) return rect;
+      if (rect.height > rect.width) return rect;
     }
-    const left = verticalRail('compact-navigation-rail');
+    const left = verticalRail('lesson-progress-left') || verticalRail('compact-navigation-rail');
     const right = verticalRail('presentation-toolbar');
     return {
       left:left && left.right < innerWidth / 2 ? Math.max(0,left.right) : 0,
-      right:right && right.left > (left?.right ?? 0) ? Math.min(innerWidth,right.left) : innerWidth
+      right:right && right.left > innerWidth / 2 ? Math.min(innerWidth,right.left) : innerWidth
     };
   }
 
-  function position(state, top = objectiveBottom()) {
-    const bounds = lessonBounds();
-    const left = bounds.left + 8;
-    const right = bounds.right - 8;
-    const maxWidth = Math.max(1, Math.floor(right - left));
-    const minWidth = Math.min(300,maxWidth);
-    const width = Math.min(maxWidth,Math.max(minWidth,state.preferredWidth));
+  function setPane3Dock(state,docked) {
+    if (docked === Boolean(state.pane3Slot)) return;
+    if (docked) {
+      const panes = document.getElementById('lesson-panes');
+      const slot = document.createElement('div');
+      slot.className = 'nexus-focus-pane3-slot';
+      slot.setAttribute('aria-hidden','true');
+      panes.append(slot);
+      state.pane3Slot = slot;
+    } else {
+      state.pane3Slot.remove();
+      state.pane3Slot = null;
+    }
+    document.body.toggleAttribute('data-focus-pane3-docked',docked);
+    state.panel.toggleAttribute('data-focus-pane3',docked);
+    lockBackground(state);
+  }
+
+  function floatingFocusGeometry(state,bounds) {
+    const halfWidth = Math.max(1,(bounds.right-bounds.left)/2);
+    const gutter = Math.min(8,halfWidth/2);
+    // Balance the space reserved for the rails so the viewport remains the center.
+    const inset = Math.min(Math.max(bounds.left,innerWidth - bounds.right) + gutter,(innerWidth - 1)/2);
+    const left = inset;
+    const right = innerWidth - inset;
+    const maxWidth = Math.max(1,right-left);
+    const minWidth = state.regentsFocus ? Math.min(340,maxWidth) : Math.min(300,halfWidth);
+    const width = Math.min(maxWidth,Math.max(minWidth,state.preferredWidth ?? halfWidth));
+    return {left,right,maxWidth,minWidth,width};
+  }
+
+  function position(state, top) {
+    const slot = state.pane3Slot?.getBoundingClientRect();
+    const bounds = slot || focusPageBounds();
+    const {left,right,maxWidth,minWidth,width} = slot
+      ? {left:slot.left,right:slot.right,maxWidth:slot.width,minWidth:0,width:slot.width}
+      : floatingFocusGeometry(state,bounds);
     const center = (left + right - width) / 2;
-    const x = Math.max(left,Math.min(state.manualLeft ?? center,right - width));
-    const y = Math.max(0,Math.min(top,innerHeight - Math.min(180,innerHeight)));
+    const x = slot ? left : Math.max(left,Math.min(state.manualLeft ?? center,right - width));
+    const anchorTop = state.regentsFocus ? regentsFocusTop() : objectiveBottom();
+    const y = slot ? 0 : state.regentsFocus ? anchorTop :
+      Math.max(0,Math.min(top ?? (state.alignBelowObjective ? anchorTop : 0),innerHeight - Math.min(180,innerHeight)));
     const availableHeight = innerHeight - y;
+    const height = slot ? availableHeight : Math.min(state.preferredHeight ?? availableHeight,availableHeight);
+    const backdrop = {
+      '--focus-backdrop-top':Math.max(0,anchorTop)+'px',
+      '--focus-backdrop-left':bounds.left+'px',
+      '--focus-backdrop-right':(innerWidth - bounds.right)+'px'
+    };
+    for (const [name,value] of Object.entries(backdrop)) document.documentElement.style.setProperty(name,value);
     apply(state,{position:'fixed',left:x+'px',top:y+'px',right:'auto',bottom:'auto',margin:'0',transform:'none',
-      width:width+'px',height:Math.min(state.preferredHeight ?? availableHeight,availableHeight)+'px',
+      width:width+'px',height:height+'px',
       'min-width':minWidth+'px','max-width':maxWidth+'px','max-height':availableHeight+'px',
-      '--focus-backdrop-top':Math.max(0,objectiveBottom())+'px',
-      '--focus-backdrop-left':bounds.left+'px','--focus-backdrop-right':(innerWidth - bounds.right)+'px'});
+      ...(state.regentsFocus ? {'min-height':Math.min(180,availableHeight)+'px'} : {}),
+      ...backdrop});
     state.resizeHandle.style.left = (x + width) + 'px';
-    state.resizeHandle.style.top = (y + Math.min(state.preferredHeight ?? availableHeight,availableHeight)) + 'px';
-    const stretched = y === 0;
+    state.resizeHandle.style.top = (y + height) + 'px';
+    const stretched = height === availableHeight && (state.regentsFocus || y === 0);
     state.stretch.setAttribute('aria-pressed',String(stretched));
-    state.stretch.title = stretched ? 'Align below objective' : 'Stretch to top of screen';
+    state.stretch.title = state.regentsFocus ? 'Fit Focus window below objective' :
+      stretched ? 'Align below objective' : 'Stretch to top of screen';
+    state.stretch.setAttribute('aria-label',state.stretch.title);
   }
 
   function installResizeHandle(state) {
@@ -618,7 +736,6 @@
     function resize(width,height) {
       state.preferredWidth = width;
       state.preferredHeight = Math.max(Math.min(180,innerHeight),height);
-      state.manualLeft = undefined;
       position(state,state.manualTop ? panel.getBoundingClientRect().top : undefined);
     }
     handle.addEventListener('pointerdown',event => {
@@ -658,8 +775,15 @@
     });
     observer.observe(panel,{box:'border-box'});
     if (bar !== panel) observer.observe(bar,{box:'border-box'});
+    const paneObserver = new ResizeObserver(() => {if (active === state) recenter();});
+    for (const id of ['materials-dialog','learning-header','announcement-bar','calculator-dialog','desmos-dialog',
+      'lesson-progress-left','objective-phase-progress','presentation-toolbar','compact-navigation-rail']) {
+      const element = document.getElementById(id);
+      if (element && element !== panel) paneObserver.observe(element);
+    }
     state.stopSizing = () => {
       observer.disconnect();
+      paneObserver.disconnect();
       material?.card.style.removeProperty('--nexus-focus-content-zoom');
     };
   }
@@ -667,33 +791,43 @@
   function installWindowControls(state) {
     const {bar,panel} = state;
     const doc = bar.ownerDocument;
-    const closeButton = !state.material && !state.native && bar.querySelector('[data-close],.lesson-popout-close,button[aria-label^="Close "]');
-    const dismiss = closeButton || doc.createElement('button');
     const firstControl = bar.querySelector(':scope>button,:scope>details.heading-controls-menu');
-    if (closeButton) {
-      state.closePosition = {control:closeButton,parent:closeButton.parentNode,next:closeButton.nextSibling};
-    } else {
-      dismiss.type = 'button';
-      dismiss.textContent = '×';
-      dismiss.setAttribute('aria-label',state.material ? 'Exit Focus mode' : 'Close popout');
-      dismiss.addEventListener('click',() => state.material ? leaveFocus() : close(state));
-      state.temporaryClose = dismiss;
+    const closeControls = [...bar.querySelectorAll('button')].filter(button =>
+      !button.closest('.heading-controls-menu') &&
+      (button.matches('[data-close],.lesson-popout-close,button[aria-label^="Close "]') ||
+       /^(?:×|✕)$/.test(button.textContent.trim())));
+    if (state.native && state.closer && !closeControls.includes(state.closer)) closeControls.push(state.closer);
+    state.restoreCloseControls = closeControls.map(button => {
+      const display = button.style.getPropertyValue('display');
+      const priority = button.style.getPropertyPriority('display');
+      button.style.setProperty('display','none','important');
+      return () => button.style.setProperty('display',display,priority);
+    });
+    if (!state.button && !state.bar.contains(state.material?.button ?? null)) {
+      const exit = doc.createElement('button');
+      exit.type = 'button';
+      exit.className = 'nexus-focus-exit';
+      const label = state.native ? 'Close dialog' : 'Exit Focus mode';
+      exit.title = label;
+      exit.setAttribute('aria-label',label);
+      exit.innerHTML = focusIcon;
+      exit.addEventListener('click',() => state.native ? close(state) : leaveFocus());
+      bar.insertBefore(exit,firstControl);
+      state.temporaryExit = exit;
     }
-    dismiss.classList.add('nexus-focus-close');
-    bar.insertBefore(dismiss,firstControl);
 
     const button = doc.createElement('button');
     button.type = 'button';
     button.className = 'nexus-focus-stretch';
     button.setAttribute('aria-label','Stretch to top of screen');
     button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16M12 20V8m-5 5 5-5 5 5"/></svg>';
-    dismiss.after(button);
+    bar.insertBefore(button,state.material?.button || firstControl);
     state.stretch = button;
     button.addEventListener('click',() => {
-      const bounds = panel.getBoundingClientRect();
-      state.manualTop = bounds.top > 0;
+      state.alignBelowObjective = !state.regentsFocus && button.getAttribute('aria-pressed') === 'true';
       state.preferredHeight = undefined;
-      position(state,state.manualTop ? 0 : undefined);
+      state.manualTop = false;
+      position(state);
     });
   }
 
@@ -724,13 +858,58 @@
     return state.material?.bar || panel.querySelector(':scope>h2') || panel;
   }
 
+  function syncStudentCompanion(state) {
+    const pane = document.getElementById('student-tools-pane');
+    const show = state && !state.native && pane && pane !== state.panel && !pane.hidden;
+    if (studentCompanion && (!show || studentCompanion !== pane)) {
+      studentCompanion.hidePopover();
+      studentCompanion.removeAttribute('popover');
+      studentCompanion.removeAttribute('data-focus-companion');
+      studentCompanion = undefined;
+    }
+    if (show && !studentCompanion && typeof pane.showPopover === 'function' && !pane.hasAttribute('popover')) {
+      pane.setAttribute('popover','manual');
+      pane.setAttribute('data-focus-companion','');
+      pane.showPopover();
+      studentCompanion = pane;
+    }
+  }
+
   function lockBackground(state) {
+    if (state.pane3Slot && !state.native) {
+      unlockBackground();
+      return;
+    }
     document.documentElement.classList.add('nexus-popout-page-locked');
     if (state.native) return;
-    // Keep the original DOM and iframe sessions intact while disabling the branches outside this window.
-    for (let node = state.panel; node && node !== document.body; node = node.parentElement) {
-      for (const sibling of node.parentElement.children) {
-        if (sibling !== node && !sibling.inert && !sibling.matches('script,style,link,template')) {
+    const panels = [state.panel,...document.querySelectorAll('#presentation-toolbar,#nexus-unified-menu')];
+    const studentPane = document.getElementById('student-tools-pane');
+    if (studentPane && !studentPane.hidden && !panels.includes(studentPane)) panels.push(studentPane);
+    if (state.regentsFocus) {
+      const rail = visiblePhaseRail();
+      const phaseProgress = document.getElementById('objective-phase-progress');
+      if (rail) panels.push(rail);
+      if (phaseProgress) panels.push(phaseProgress);
+    }
+    if (state.panel.id !== 'calculator-dialog') {
+      for (const tool of document.querySelectorAll(calculatorControls)) {
+        if (!state.panel.contains(tool)) panels.push(tool);
+      }
+    }
+    const branches = new Map();
+    for (const panel of panels) {
+      if (panels.some(other => other !== panel && other.contains(panel))) continue;
+      for (let node = panel; node && node !== document.body; node = node.parentElement) {
+        const parent = node.parentElement;
+        if (!branches.has(parent)) branches.set(parent,new Set());
+        branches.get(parent).add(node);
+      }
+    }
+    for (const [parent,allowed] of branches) {
+      for (const sibling of parent.children) {
+        if (allowed.has(sibling)) {
+          if (madeInert.delete(sibling)) sibling.inert = false;
+        } else if (!sibling.inert && !sibling.matches('script,style,link,template')) {
           sibling.inert = true;
           madeInert.add(sibling);
         }
@@ -738,22 +917,46 @@
     }
   }
 
+  function unlockBackground() {
+    for (const node of madeInert) node.inert = false;
+    madeInert.clear();
+    document.documentElement.classList.remove('nexus-popout-page-locked');
+  }
+
+  function liftFramingCard(state) {
+    const {panel} = state;
+    if (!panel.matches('#nexus-overview-framing > section[id^="nexus-framing-"]') ||
+        panel.matches(':popover-open')) return;
+    // Without a top-layer popover, the scrolling column can clip the Focus window.
+    const parent = panel.parentNode;
+    const next = panel.nextSibling;
+    const host = panel.closest('dialog:modal') ||
+      (document.fullscreenElement?.contains(panel) && document.fullscreenElement) || document.body;
+    const style = getComputedStyle(panel);
+    const appearance = {
+      color:style.color, 'font-size':style.fontSize, 'line-height':style.lineHeight,
+      padding:style.padding, border:style.border
+    };
+    host.append(panel);
+    apply(state,appearance);
+    state.restoreFramingCard = () => parent.insertBefore(panel,next?.parentNode === parent ? next : null);
+  }
+
   function activate(panel) {
     const request = focused?.panel === panel ? focused : undefined;
     const material = request?.material;
     const resume = request?.resume;
     if (resume) delete request.resume;
-    const state = {panel,native:nativeModal(panel),button:controls.get(panel),geometry:new Map(),drag:null,material};
+    const state = {panel,native:nativeModal(panel),button:controls.get(panel),geometry:new Map(),drag:null,material,
+      regentsFocus:panel.id === 'nysed-regents-resources'};
+    state.alignBelowObjective = resume?.alignBelowObjective ?? state.native;
     active = state;
-    const initial = panel.getBoundingClientRect();
     const {display,overflow} = getComputedStyle(panel);
-    const defaultWidth = panel.matches(classroomTools + ',' + animationPanels) ? 760 : 560;
-    state.preferredWidth = resume?.preferredWidth ??
-      (state.native ? initial.width : Math.min(850,Math.max(defaultWidth,initial.width)));
     if (resume) {
+      state.preferredWidth = resume.preferredWidth;
       state.preferredHeight = resume.preferredHeight;
-      state.manualLeft = resume.manualLeft;
       state.manualTop = resume.manualTop;
+      state.manualLeft = resume.manualLeft;
     }
     state.role = panel.getAttribute('role');
     state.modal = panel.getAttribute('aria-modal');
@@ -768,8 +971,9 @@
         try { panel.showPopover(); state.addedPopover = true; }
         catch { restoreAttribute(panel,'popover',state.originalPopover); }
       }
+      liftFramingCard(state);
       if (panel.tagName !== 'DIALOG') panel.setAttribute('role','dialog');
-      panel.setAttribute('aria-modal','true');
+      panel.removeAttribute('aria-modal');
       apply(state,{
         display:display === 'inline' ? 'block' : display,
         overflow:['flex','grid'].includes(display) && panel.querySelector('iframe') ? overflow : 'auto',
@@ -787,9 +991,24 @@
       state.placeholderTitle?.classList.add('nexus-focus-image-label');
     }
     installWindowControls(state);
+    if (!material && state.bar !== panel) {
+      state.stopHighlighting = installFocusHighlighting(panel,state.bar);
+    }
+    state.controlRestores = [];
+    const uniformControls = state.regentsFocus || panel.matches('#calculator-dialog:is(.ti84-only,.desmos-only)') ? [] :
+      state.bar.querySelectorAll('.nexus-focus-exit,.nexus-focus-stretch,.heading-controls-menu > summary');
+    for (const control of uniformControls) {
+      for (const [property,value] of Object.entries({width:'44px',height:'44px','min-width':'44px','min-height':'44px','max-width':'44px','max-height':'44px','box-sizing':'border-box',padding:'6px'})) {
+        const before = control.style.getPropertyValue(property);
+        const priority = control.style.getPropertyPriority(property);
+        state.controlRestores.push(() => before ? control.style.setProperty(property,before,priority) : control.style.removeProperty(property));
+        control.style.setProperty(property,value,'important');
+      }
+    }
     installResizeHandle(state);
-    apply(state,{'box-sizing':'border-box',resize:'none',background:'#fff',
-      '--popout-paper':'#fff','min-height':'min(180px,100vh)'});
+    apply(state,{'box-sizing':'border-box',resize:'none',background:'var(--popout-paper)',
+      '--popout-paper':'var(--lesson-popout-surface,#fff)','min-height':'min(180px,100vh)'});
+    if (resume?.docked) setPane3Dock(state,true);
     position(state,resume?.manualTop ? resume.top : undefined);
     observeWindowSize(state);
     if (panel.matches(printSelector) && !state.label) panel.setAttribute('aria-label','Print Lesson Plan');
@@ -811,17 +1030,16 @@
     const state = active;
     const {panel,bar} = state;
     active = null;
+    setPane3Dock(state,false);
     state.stopSizing();
+    state.stopHighlighting?.();
+    state.controlRestores?.forEach(restore => restore());
     bar.classList.remove('nexus-focus-titlebar','nexus-focus-sticky');
     state.placeholderTitle?.classList.remove('nexus-focus-image-label');
     state.stretch?.remove();
     state.resizeHandle.remove();
-    state.temporaryClose?.remove();
-    if (state.closePosition) {
-      const {control,parent,next} = state.closePosition;
-      control.classList.remove('nexus-focus-close');
-      parent.insertBefore(control,next?.parentNode === parent ? next : null);
-    }
+    state.temporaryExit?.remove();
+    state.restoreCloseControls.forEach(restore=>restore());
     state.temporaryTitle?.remove();
     state.restoreMaterial?.();
     state.button?.setAttribute('aria-pressed','false');
@@ -835,13 +1053,13 @@
       if (panel.matches(':popover-open')) panel.hidePopover();
       restoreAttribute(panel,'popover',state.originalPopover);
     }
+    state.restoreFramingCard?.();
     restoreAttribute(panel,'aria-modal',state.modal);
     restoreAttribute(panel,'aria-label',state.label);
     restoreAttribute(panel,'role',state.role);
     restoreAttribute(panel,'tabindex',state.tabindex);
-    for (const node of madeInert) node.inert = false;
-    madeInert.clear();
-    document.documentElement.classList.remove('nexus-popout-page-locked');
+    unlockBackground();
+    for (const edge of ['top','left','right']) document.documentElement.style.removeProperty('--focus-backdrop-'+edge);
   }
 
   function sync() {
@@ -856,10 +1074,13 @@
       : !native || (requested && native.contains(requested)) ? requested : null;
     if (active?.panel === target) {
       if (active) lockBackground(active);
+      syncStudentCompanion(active);
       return;
     }
+    syncStudentCompanion();
     deactivate();
     if (target) activate(target);
+    syncStudentCompanion(active);
   }
 
   function schedule() {
@@ -868,58 +1089,108 @@
     requestAnimationFrame(sync);
   }
 
-  function pointerLocation(state,event) {
+  function dragPoint(state,event) {
     if (!state.material) return {x:event.clientX,y:event.clientY};
-    const frame = state.material.frame.getBoundingClientRect();
-    return {x:frame.left+event.clientX,y:frame.top+event.clientY};
+    const {frame} = state.material;
+    const rect = frame.getBoundingClientRect();
+    return {x:rect.left + event.clientX,y:rect.top + event.clientY};
   }
 
   function startDrag(event) {
-    if (!active || active.drag || !event.isPrimary || event.button !== 0 || !active.bar.contains(event.target) ||
+    if (!active || active.regentsFocus || active.drag || !event.isPrimary || event.button !== 0 || !active.bar.contains(event.target) ||
         event.target.closest('button,a,input,select,textarea,summary,[contenteditable]')) return;
     const {panel,bar} = active;
     const bounds = panel.getBoundingClientRect();
-    const {x,y} = pointerLocation(active,event);
-    active.drag = {id:event.pointerId,dx:x-bounds.left,dy:y-bounds.top};
+    const {x,y} = dragPoint(active,event);
+    active.drag = {id:event.pointerId,x,y,dx:x-bounds.left,dy:y-bounds.top,wasDocked:Boolean(active.pane3Slot)};
     bar.setPointerCapture(event.pointerId);
-    panel.setAttribute('data-focus-dragging','');
     event.preventDefault();
     event.stopImmediatePropagation();
   }
 
   function moveDrag(event) {
-    if (active?.drag?.id !== event.pointerId) return;
-    active.manualTop = true;
-    const {x,y} = pointerLocation(active,event);
-    active.manualLeft = x - active.drag.dx;
-    position(active,y-active.drag.dy);
+    const state = active;
+    const drag = state?.drag;
+    if (drag?.id !== event.pointerId) return;
+    const {x,y} = dragPoint(state,event);
+    if (!drag.moved) {
+      if (Math.hypot(x-drag.x,y-drag.y) < 4) return;
+      drag.moved = true;
+      if (drag.wasDocked) {
+        const {width} = state.panel.getBoundingClientRect();
+        setPane3Dock(state,false);
+        const {width:restoredWidth} = floatingFocusGeometry(state,lessonBounds(state.panel));
+        drag.dx *= restoredWidth / Math.max(1,width);
+      }
+      state.panel.setAttribute('data-focus-dragging','');
+    }
+    state.manualLeft = x-drag.dx;
+    state.manualTop = true;
+    position(state,y-drag.dy);
     event.preventDefault();
     event.stopImmediatePropagation();
   }
 
   function endDrag(event) {
-    if (active?.drag?.id !== event.pointerId) return;
-    active.drag = null;
-    active.panel.removeAttribute('data-focus-dragging');
+    const state = active;
+    if (state?.drag?.id !== event.pointerId) return;
+    if (state.drag.moved) {
+      const paneRight = document.getElementById('lesson-panes').getBoundingClientRect().right;
+      const docked = event.type === 'pointerup' ? dragPoint(state,event).x >= paneRight - 28 : state.drag.wasDocked;
+      if (docked || state.drag.wasDocked) {
+        state.manualLeft = undefined;
+        state.manualTop = false;
+        setPane3Dock(state,docked);
+        position(state);
+      }
+    }
+    state.drag = null;
+    state.panel.removeAttribute('data-focus-dragging');
   }
 
   const dragEvents = {pointerdown:startDrag,pointermove:moveDrag,pointerup:endDrag,
     pointercancel:endDrag,lostpointercapture:endDrag};
   for (const [type,listener] of Object.entries(dragEvents)) document.addEventListener(type,listener,true);
+  const columnFocus = document.createElement('button');
+  columnFocus.type = 'button';
+  columnFocus.id = 'focus-column-two';
+  columnFocus.innerHTML = focusIcon;
+  columnFocus.setAttribute('aria-controls','materials-dialog');
+  function setColumnFocus(enabled) {
+    document.body.toggleAttribute('data-column-two-focus',enabled);
+    const label = enabled ? 'Exit Column 2 Focus mode' : 'Focus all of Column 2';
+    columnFocus.title = label;
+    columnFocus.setAttribute('aria-label',label);
+    columnFocus.setAttribute('aria-pressed',String(enabled));
+  }
+  setColumnFocus(false);
+  columnFocus.addEventListener('click',() => setColumnFocus(!document.body.hasAttribute('data-column-two-focus')));
+  document.getElementById('presentation-toolbar')?.prepend(columnFocus);
+
   function onEscape(event) {
-    if (!active || active.native || event.key !== 'Escape' || event.defaultPrevented ||
-        active.panel.querySelector(':popover-open') || event.target.ownerDocument?.querySelector('.heading-controls-panel:popover-open')) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || active?.native ||
+        (!active && document.querySelector('dialog:modal')) ||
+        active?.panel.querySelector(':popover-open') || document.querySelector('#nexus-unified-menu:popover-open') ||
+        event.target.ownerDocument?.querySelector('.heading-controls-panel:popover-open')) return;
+    if (!active && !document.body.hasAttribute('data-column-two-focus')) return;
     event.preventDefault();
     event.stopPropagation();
-    leaveFocus();
+    if (studentCompanion) {
+      studentCompanion.querySelector('.student-tools-close')?.click();
+      document.getElementById('presentation-student-tools')?.focus({preventScroll:true});
+    } else if (active) leaveFocus();
+    else {
+      setColumnFocus(false);
+      columnFocus.focus({preventScroll:true});
+    }
   }
   document.addEventListener('keydown',onEscape);
-  window.addEventListener('resize',() => {
+  function recenter() {
     if (!active?.geometry.has('left')) return;
     const bounds = active.panel.getBoundingClientRect();
-    active.manualLeft = undefined;
     position(active,active.manualTop ? bounds.top : undefined);
-  });
+  }
+  window.addEventListener('resize',recenter);
   document.addEventListener('toggle',schedule,true);
   document.addEventListener('fullscreenchange',schedule);
   const materialSections = {summary:'Lesson Overview',activity:'Activity',practice:'Application',cooldown:'Learning Check'};
@@ -931,11 +1202,12 @@
     return frame.dataset.lessonSection === section && frame.contentDocument === doc && card.isConnected;
   }
 
-  function updateMaterialButtons({card,button,title},pressed) {
-    const buttons = new Set([button,...card.querySelectorAll('[data-material-focus-toggle]')]);
+  function updateMaterialButtons({card,button,title,trigger},pressed) {
+    const buttons = new Set([button,trigger,...card.querySelectorAll('[data-material-focus-toggle]')]);
     for (const control of buttons) {
       if (materialControlCards.get(control) !== card) continue;
       control.setAttribute('aria-pressed',String(pressed));
+      control.setAttribute('aria-label',pressed ? 'Exit Focus mode' : 'Focus mode');
       control.title = pressed ? 'Exit Focus mode' : 'Open ' + title + ' in Focus mode';
     }
   }
@@ -951,6 +1223,19 @@
       branch.push(node);
     }
     card.setAttribute('data-nexus-focus-card','');
+    const pageIndex = Object.keys(materialSections).indexOf(material.section);
+    const pageLabel = document.querySelector(
+      `#floating-workbook-pages [data-objective-page="${pageIndex}"] .objective-phase-page-text`
+    )?.textContent.trim();
+    let pageBadge;
+    if (pageLabel && /\d/.test(pageLabel)) {
+      pageBadge = doc.createElement('span');
+      pageBadge.className = 'nexus-focus-workbook-page';
+      pageBadge.setAttribute('data-reader-skip','');
+      pageBadge.textContent = pageLabel;
+      const heading = material.bar.querySelector(':scope>strong,:scope>h1,:scope>h2,:scope>h3') || material.bar;
+      heading.append(pageBadge);
+    }
     const style = doc.createElement('style');
     style.textContent = `
       [data-nexus-focus-branch]:not([data-nexus-focus-card]) > :not([data-nexus-focus-branch],svg,style,script) {
@@ -966,26 +1251,80 @@
     `;
     style.textContent += `
       ${contentZoomStyles('[data-nexus-focus-card]')}
+      html body [data-nexus-focus-card] .imgrid > .g--row:has(> .g--half + .g--half) {
+        display:flex!important;flex-wrap:wrap!important;align-items:flex-start!important;
+        gap:clamp(12px,1em,28px)!important;
+      }
+      html body [data-nexus-focus-card] .imgrid > .g--row:has(> .g--half + .g--half) > .g--half {
+        flex:1 1 max-content!important;width:auto!important;
+        min-width:0!important;max-width:100%!important;box-sizing:border-box!important;
+        overflow-x:auto;
+      }
+      html body [data-nexus-focus-card][data-nexus-focus-card] :is(p,li) {
+        line-height:1.23!important;
+      }
+      html body [data-nexus-focus-card][data-nexus-focus-card] p {
+        margin-block:.4em!important;
+      }
       html body[data-nexus-focus-branch],
       html body [data-nexus-focus-branch][data-nexus-focus-branch] {
-        background:#fff!important;
+        background:#fff!important;border-radius:0!important;
+      }
+      html body [data-nexus-focus-branch],
+      html body [data-nexus-focus-card] :has(>.nexus-focus-titlebar) {overflow:visible!important}
+      html:has([data-nexus-focus-card]) {overscroll-behavior-y:contain}
+      html body [data-nexus-focus-card] :is(.nexus-focus-titlebar,.nexus-focus-title-row) {
+        position:sticky!important;top:0!important;z-index:206;
+      }
+      html body [data-nexus-focus-card] .nexus-focus-title-row > .nexus-focus-titlebar {
+        position:relative!important;
       }
       html body [data-nexus-focus-card] .nexus-focus-titlebar {
-        position:sticky!important;top:0!important;z-index:206;
         cursor:grab!important;touch-action:none;user-select:none;
-        background:#fff;flex-wrap:wrap!important;
+        background:#fff;flex-wrap:wrap!important;border-radius:0!important;
+        align-items:center!important;justify-content:flex-end!important;
       }
-      html body [data-nexus-focus-card] .nexus-focus-titlebar>button:is(.nexus-focus-close,.nexus-focus-stretch) {
+      .nexus-focus-workbook-page {
+        display:inline-block;margin-inline-start:.5em;padding:.15em .4em;
+        border:1px solid var(--site-border,#91b7c0);border-radius:3px;
+        background:var(--site-surface,#fff);font:inherit;
+        vertical-align:middle;white-space:nowrap;
+      }
+      html body [data-nexus-focus-card] .nexus-focus-titlebar>button {
         display:inline-grid!important;place-items:center;flex:none;
-        width:36px;height:36px;padding:4px;border:1px solid var(--site-border,#91b7c0);
+        box-sizing:border-box!important;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;padding:6px!important;border:1px solid var(--site-border,#91b7c0);
         border-radius:6px;background:var(--site-surface,#fff);color:var(--site-ink,#173451);
         font:20px Arial,sans-serif;cursor:pointer;
       }
-      html body [data-nexus-focus-card] .nexus-focus-titlebar>.nexus-focus-close {margin-inline-start:auto!important}
+      html body [data-nexus-focus-card] .nexus-focus-titlebar>.nexus-focus-exit {margin-inline-start:auto!important}
+      html body [data-nexus-focus-card] .nexus-focus-titlebar>.nexus-focus-stretch {
+        order:3;margin-inline-start:auto!important;
+      }
+      html body [data-nexus-focus-card] .nexus-focus-titlebar>.nexus-focus-stretch + [data-material-focus-toggle],
       html body [data-nexus-focus-card] .nexus-focus-titlebar>.heading-controls-menu {margin-inline:0!important}
+      html body [data-nexus-focus-card] .nexus-focus-titlebar>.heading-controls-menu>summary {
+        box-sizing:border-box!important;width:44px!important;height:44px!important;
+        min-width:44px!important;min-height:44px!important;padding:6px!important;
+        display:inline-grid!important;place-items:center!important;font:20px/1 Arial!important;
+      }
       html body [data-nexus-focus-card] .nexus-focus-stretch svg {width:20px;height:20px;pointer-events:none}
     `;
     doc.head.append(style);
+    const titleRow = material.bar.parentElement.closest('.lesson-worked-controls-row,.closure-title-controls-row');
+    if (card.contains(titleRow)) titleRow.classList.add('nexus-focus-title-row');
+    const stopHighlighting = installFocusHighlighting(card,material.bar);
+    const writingSpace = doc.createElement('div');
+    writingSpace.className = 'nexus-focus-writing-space';
+    writingSpace.setAttribute('aria-hidden','true');
+    writingSpace.style.height = view.innerHeight + 'px';
+    card.append(writingSpace);
+    const extendWritingSpace = () => {
+      const viewport = view.innerHeight;
+      if (writingSpace.getBoundingClientRect().bottom < viewport * 1.5) {
+        writingSpace.style.height = (writingSpace.offsetHeight + viewport) + 'px';
+      }
+    };
+    view.addEventListener('scroll',extendWritingSpace,{passive:true});
     doc.addEventListener('keydown',onEscape);
     for (const [type,listener] of Object.entries(dragEvents)) doc.addEventListener(type,listener,true);
     panel.setAttribute('data-nexus-material-focus','');
@@ -995,6 +1334,11 @@
       border:'1px solid var(--site-border,#8bbdb5)'});
     requestAnimationFrame(() => {if (active === state) view.scrollTo(...(resumeScroll ?? [0,0]));});
     state.restoreMaterial = () => {
+      stopHighlighting?.();
+      view.removeEventListener('scroll',extendWritingSpace);
+      writingSpace.remove();
+      titleRow?.classList.remove('nexus-focus-title-row');
+      pageBadge?.remove();
       doc.removeEventListener('keydown',onEscape);
       for (const [type,listener] of Object.entries(dragEvents)) doc.removeEventListener(type,listener,true);
       style.remove();
@@ -1003,6 +1347,212 @@
       panel.removeAttribute('data-nexus-material-focus');
       updateMaterialButtons(material,false);
       if (materialIsCurrent(material)) view.scrollTo(...scroll);
+    };
+  }
+
+  function installFocusHighlighting(card,bar) {
+    const doc = card.ownerDocument;
+    const view = doc.defaultView;
+    const controls = 'a,button,input,select,textarea,summary,[role="button"],[contenteditable="true"]';
+    const equations = 'mjx-container,math,[data-equation-preview]';
+    const highlightTargets = new Set([...card.querySelectorAll('p,li,' + equations)].filter(item => {
+      if (item.closest('.nexus-focus-titlebar,button,a,summary,[contenteditable="true"]')) return false;
+      if (item.matches(equations)) return !item.parentElement.closest(equations);
+      return item.textContent.trim() && !(item.matches('p') && item.closest('li'));
+    }));
+    if (!highlightTargets.size) return;
+    const style = doc.createElement('style');
+    style.textContent = `
+      [data-focus-highlighted] {
+        background-color:var(--focus-reading-mark)!important;
+        box-shadow:0 0 0 3px var(--focus-reading-mark);
+        border-radius:3px;
+      }
+      [data-focus-highlighted="current"] {--focus-reading-mark:#fff1a8}
+      [data-focus-highlighted="read"] {--focus-reading-mark:#d6efd9}
+      .nexus-focus-titlebar > .nexus-focus-sentence {
+        width:44px;height:44px;flex:none;border:1px solid var(--site-border,#91b7c0);
+        border-radius:6px;background:var(--site-surface,#fff);color:var(--site-ink,#173451);
+        font:20px Arial,sans-serif;cursor:pointer;
+      }
+    `;
+    doc.head.append(style);
+    const keyboardTargets = [...highlightTargets].filter(item => !item.hasAttribute('tabindex'));
+    for (const item of keyboardTargets) item.tabIndex = 0;
+    let currentItem;
+    let sentenceMode = false, currentSentence;
+    const sentenceCache = new WeakMap();
+    const sentenceEquations = new WeakMap();
+    const highlightedEquations = new Set();
+    const readSentences = new Map();
+    const readPalette = {green:'#d6efd9',blue:'#d8eaff',purple:'#ebddfa'};
+    const readColors = Object.keys(readPalette);
+    const readHighlightName = color => 'nexus-focus-sentence-read-' + color;
+    let nextReadColor = 0;
+    const highlights = view.CSS?.highlights;
+    const sentenceButton = doc.createElement('button');
+    sentenceButton.type = 'button';
+    sentenceButton.className = 'nexus-focus-sentence';
+    sentenceButton.textContent = 'S';
+    sentenceButton.title = 'Highlight by sentence · click again for paragraphs';
+    sentenceButton.setAttribute('aria-label','Highlight by sentence');
+    sentenceButton.setAttribute('aria-pressed','false');
+    const segmenter = highlights && view.Highlight && view.Intl.Segmenter
+      ? new view.Intl.Segmenter('en',{granularity:'sentence'}) : null;
+    function clearSentenceEquations() {
+      for (const equation of highlightedEquations) equation.removeAttribute('data-focus-sentence-math');
+      highlightedEquations.clear();
+    }
+    function paintSentenceEquations(sentence, color) {
+      for (const equation of sentenceEquations.get(sentence) || []) {
+        equation.dataset.focusSentenceMath = color;
+        highlightedEquations.add(equation);
+      }
+    }
+    function paintSentences() {
+      clearSentenceEquations();
+      highlights.delete('nexus-focus-sentence');
+      const readGroups = readColors.map(() => []);
+      for (const [sentence,color] of readSentences) {
+        readGroups[color].push(sentence);
+        paintSentenceEquations(sentence,readColors[color]);
+      }
+      for (const [color,ranges] of readGroups.entries()) {
+        const name = readHighlightName(readColors[color]);
+        if (ranges.length) highlights.set(name,new view.Highlight(...ranges));
+        else highlights.delete(name);
+      }
+      if (currentSentence) {
+        highlights.set('nexus-focus-sentence',new view.Highlight(currentSentence));
+        paintSentenceEquations(currentSentence,'current');
+      }
+    }
+    function sentenceRanges(item) {
+      if (sentenceCache.has(item)) return sentenceCache.get(item);
+      const {SHOW_ELEMENT,SHOW_TEXT,FILTER_ACCEPT,FILTER_SKIP,FILTER_REJECT} = view.NodeFilter;
+      const listItem = item.closest('li');
+      const walker = doc.createTreeWalker(item,SHOW_ELEMENT | SHOW_TEXT,{
+        acceptNode(node) {
+          if (node.nodeType === 1) {
+            if (node.matches('[hidden]') || (node.matches('li') && node !== listItem)) return FILTER_REJECT;
+            if (node.matches(equations)) return FILTER_ACCEPT;
+            return node.matches('button,svg') ? FILTER_REJECT : FILTER_SKIP;
+          }
+          return node.data && !node.parentElement.closest(equations) ? FILTER_ACCEPT : FILTER_REJECT;
+        }
+      });
+      const parts = [];
+      let text = '';
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (node.nodeType === 1 && node.parentElement.closest(equations)) continue;
+        const math = node.nodeType === 1;
+        const value = math ? '\uFFFC' : node.data;
+        parts.push({node,math,start:text.length,end:text.length+value.length});
+        text += value;
+      }
+      const sentences = [...segmenter.segment(text)].flatMap(({index,segment}) => {
+        const start = index + segment.length - segment.trimStart().length;
+        const end = index + segment.trimEnd().length;
+        if (end <= start) return [];
+        const first = parts.find(part => start < part.end);
+        const last = parts.find(part => end <= part.end);
+        const range = doc.createRange();
+        if (first.math) range.setStartBefore(first.node);
+        else range.setStart(first.node,start-first.start);
+        if (last.math) range.setEndAfter(last.node);
+        else range.setEnd(last.node,end-last.start);
+        sentenceEquations.set(range,parts.filter(part => part.math && start <= part.start && part.start < end)
+          .map(part => part.node));
+        return [range];
+      });
+      sentenceCache.set(item,sentences);
+      return sentences;
+    }
+    function markSentence(item,event,keyboard) {
+      const sentences = sentenceRanges(item);
+      let selected;
+      if (keyboard) {
+        selected = sentences[(sentences.indexOf(currentSentence)+1)%sentences.length];
+      } else {
+        const caret = doc.caretPositionFromPoint?.(event.clientX,event.clientY);
+        const fallback = caret ? null : doc.caretRangeFromPoint?.(event.clientX,event.clientY);
+        const node = caret?.offsetNode || fallback?.startContainer;
+        const offset = caret?.offset ?? fallback?.startOffset;
+        if (node && item.contains(node)) selected = sentences.find(range => range.isPointInRange(node,offset));
+      }
+      if (!selected) return;
+      if (currentSentence && currentSentence !== selected) {
+        readSentences.set(currentSentence,nextReadColor);
+        nextReadColor = (nextReadColor + 1) % readColors.length;
+      }
+      readSentences.delete(selected);
+      currentSentence = currentSentence === selected && !keyboard ? undefined : selected;
+      paintSentences();
+    }
+    if (segmenter) {
+      style.textContent += '::highlight(nexus-focus-sentence){background:#fff1a8;color:#132e42}' +
+        '[data-focus-sentence-math="current"]{background-color:#fff1a8!important}';
+      for (const [color,background] of Object.entries(readPalette)) {
+        style.textContent += `::highlight(${readHighlightName(color)}){background:${background};color:#132e42}` +
+          `[data-focus-sentence-math="${color}"]{background-color:${background}!important}`;
+      }
+      bar.insertBefore(sentenceButton,bar.querySelector(':scope>.pane-ink-tools,:scope>.nexus-focus-stretch'));
+      sentenceButton.addEventListener('click',() => {
+        sentenceMode = !sentenceMode;
+        sentenceButton.setAttribute('aria-pressed',String(sentenceMode));
+        sentenceButton.style.background = sentenceMode ? '#fff1a8' : '';
+        if (sentenceMode) bar.querySelector('.pane-ink-tools > button[data-tool][aria-pressed="true"]')?.click();
+        for (const item of highlightTargets) item.removeAttribute('data-focus-highlighted');
+        currentItem = undefined;
+        currentSentence = undefined;
+        readSentences.clear();
+        nextReadColor = 0;
+        paintSentences();
+      });
+    }
+    const toggleHighlight = event => {
+      if (event.defaultPrevented || !card.contains(event.target)) return;
+      const equation = event.target.closest(equations);
+      if (!equation && event.target.closest(controls)) return;
+      const item = equation || event.target.closest('li') || event.target.closest('p');
+      if (!highlightTargets.has(item)) return;
+      const keyboard = event.type === 'keydown';
+      if (keyboard) {
+        if (event.target !== item || event.repeat || !['Enter',' '].includes(event.key)) return;
+      } else if (event.button !== 0 || doc.getSelection()?.isCollapsed === false) return;
+      if (sentenceMode && !equation) {
+        if (keyboard) event.preventDefault();
+        markSentence(item,event,keyboard);
+        return;
+      }
+      const preview = item.hasAttribute('data-equation-preview');
+      if (preview && currentItem === item) return;
+      if (keyboard || preview) event.preventDefault();
+      if (preview) event.stopPropagation();
+      if (currentItem === item) {
+        currentItem.removeAttribute('data-focus-highlighted');
+        currentItem = undefined;
+        return;
+      }
+      currentItem?.setAttribute('data-focus-highlighted','read');
+      item.setAttribute('data-focus-highlighted','current');
+      currentItem = item;
+    };
+    view.addEventListener('click',toggleHighlight,true);
+    view.addEventListener('keydown',toggleHighlight,true);
+    return () => {
+      view.removeEventListener('click',toggleHighlight,true);
+      sentenceButton.remove();
+      highlights?.delete('nexus-focus-sentence');
+      for (const color of readColors) highlights?.delete(readHighlightName(color));
+      clearSentenceEquations();
+      view.removeEventListener('keydown',toggleHighlight,true);
+      for (const item of highlightTargets) item.removeAttribute('data-focus-highlighted');
+      for (const item of keyboardTargets) {
+        if (!item.hasAttribute('data-equation-preview')) item.removeAttribute('tabindex');
+      }
+      style.remove();
     };
   }
 
@@ -1019,14 +1569,16 @@
     if (!frame || !panel) return;
     let observedDoc;
     const contentObserver = new MutationObserver(mount);
+    const menuButtons = new Map();
 
     function install(actions,card,section,doc) {
-      const existing = actions.querySelector('[data-material-focus-toggle]');
+      const menu = actions.parentElement;
+      const existing = menuButtons.get(menu);
       if (existing) {
         materialControlCards.set(existing,card);
+        if (menu.previousElementSibling !== existing) menu.before(existing);
         return;
       }
-      const trigger = actions.parentElement.querySelector('summary');
       const button = doc.createElement('button');
       button.type = 'button';
       button.setAttribute('data-material-focus-toggle','');
@@ -1039,19 +1591,23 @@
       materialControlCards.set(button,card);
       button.addEventListener('click', () => {
         const currentCard = materialControlCards.get(button);
-        const materialMenu = currentCard.querySelector('.heading-controls-menu');
-        const bar = materialMenu?.parentElement || currentCard.querySelector('.compact-material-title,h2,h3,h4') || currentCard;
-        const material = {frame,card:currentCard,doc,section,trigger,button,bar,title:materialTitle(currentCard,section)};
+        const cardButton = currentCard.contains(button) ? button :
+          [...currentCard.querySelectorAll('[data-material-focus-toggle]')]
+            .find(control => materialControlCards.get(control) === currentCard) || button;
+        // Practice can expose two Focus controls, but only the inner title stays visible.
+        const bar = cardButton.parentElement;
+        const material = {frame,card:currentCard,doc,section,trigger:button,button:cardButton,bar,title:materialTitle(currentCard,section)};
         if (!materialIsCurrent(material)) return;
         if (actions.matches(':popover-open')) actions.hidePopover();
-        actions.parentElement.open = false;
+        menu.open = false;
         if (focused?.material?.card === currentCard) leaveFocus();
         else {
           focused = {panel,material};
           sync();
         }
       });
-      actions.append(button);
+      menuButtons.set(menu,button);
+      menu.before(button);
     }
 
     function mount() {
@@ -1059,8 +1615,41 @@
       const section = frame.dataset.lessonSection;
       if (doc !== observedDoc) {
         contentObserver.disconnect();
+        menuButtons.clear();
         observedDoc = doc;
-        if (doc?.body) contentObserver.observe(doc.body,{childList:true,subtree:true});
+        if (doc?.body) {
+          const style = doc.createElement('style');
+          style.textContent = `
+            html body button[data-material-focus-toggle] {
+              display:inline-grid;place-items:center;order:3;flex:none;
+              width:44px;height:44px;min-width:44px;box-sizing:border-box;
+              margin-inline-start:auto;padding:6px;border:1px solid var(--site-accent,#377fa9);
+              border-radius:6px;background:var(--site-tint,#e2f2fc);color:var(--site-ink,#173451);
+              cursor:pointer;
+            }
+            html body button[data-material-focus-toggle] + .heading-controls-menu {
+              margin-inline-start:0!important;
+            }
+            button[data-material-focus-toggle][aria-pressed="true"] {
+              outline:2px solid var(--site-accent,#377fa9);
+            }
+            html body .lesson .nexus-worked-example-heading {
+              margin:.6em 0 .25em;
+              font-size:clamp(18px,3.5vw,25px);font-weight:700;line-height:1.3;
+            }
+            .nexus-worked-example-heading > mark {
+              display:inline-block;padding:.15em .45em;border-radius:4px;
+              background:#fff1a8;color:#173451;
+            }
+          `;
+          doc.head.append(style);
+          contentObserver.observe(doc.body,{childList:true,subtree:true});
+        }
+      }
+      for (const [menu,button] of menuButtons) {
+        if (menu.isConnected) continue;
+        button.remove();
+        menuButtons.delete(menu);
       }
       if (focused?.material && !materialIsCurrent(focused.material)) schedule();
       if (!materialSections[section] || !doc?.body) return;
@@ -1070,6 +1659,21 @@
         const card = overview?.querySelector('.section-question-card') || overview;
         const actions = card?.querySelector('.heading-controls-panel');
         if (actions) install(actions,card,section,doc);
+        if (card && !card.querySelector(':scope > .nexus-worked-example-heading')) {
+          const title = actions?.parentElement.parentElement ||
+            card.querySelector('.compact-material-title,.im-c-card-heading,header');
+          if (title && title !== card && card.contains(title)) {
+            let row = title;
+            while (row.parentElement !== card) row = row.parentElement;
+            const heading = doc.createElement('h3');
+            heading.className = 'nexus-worked-example-heading';
+            heading.setAttribute('data-reader-skip','');
+            const label = doc.createElement('mark');
+            label.textContent = 'Worked Example';
+            heading.append(label);
+            row.after(heading);
+          }
+        }
         return;
       }
 
@@ -1097,7 +1701,7 @@
         (node.matches(trackedPanels) || node.querySelector(trackedPanels) ||
           (target.closest?.(focusPanels) && node.matches('header,form,[class*="header"],[class*="titlebar"]')))))) schedule();
   }).observe(document.body,{subtree:true,childList:true,attributes:true,
-    attributeFilter:['hidden','open','data-popout-placement','data-lesson-dock','data-pane3-calculator',
+    attributeFilter:['hidden','open','data-focus-calculator','data-popout-placement','data-lesson-dock','data-pane3-calculator',
       'data-regents-screen','data-equation-maximized','data-image-expanded','data-visual-expanded','data-lesson-popout-expanded']});
   schedule();
 })();

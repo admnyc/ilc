@@ -15,6 +15,17 @@
   ];
   const visualRoot = new URL('../', document.currentScript.src);
   const investmentLesson = 'Algebra 2|3|11';
+  const clareSavingsLesson = 'Algebra 1|4|3';
+  const clareSavingsScaffold = `
+    <details class="nexus-inequality-structure">
+      <summary>Three Parts of the Inequality</summary>
+      <dl>
+        <div><dt>Fixed Amount</dt><dd><strong>$48</strong>What Clare already has.</dd></div>
+        <div><dt>Variable Amount</dt><dd><strong>$5 × w</strong>What Clare saves over <em>w</em> weeks.</dd></div>
+        <div><dt>Target Amount</dt><dd><strong>$130</strong>What Clare needs for the system.</dd></div>
+      </dl>
+      <p>What symbol shows that Clare’s total savings must be at least $130?</p>
+    </details>`;
   const applyQuestions = {
     [investmentLesson]: 'Both banks get the same $200 each year. Before you calculate, which bank will reach $10,000 first? Which deposits will contribute most to the difference, and why?',
     'Algebra 2|3|10': 'Views rise by 15% each day. How could you find the week’s total without adding each day separately? What would your first term represent?'
@@ -163,9 +174,13 @@
     }
     context = {id, key: next.key, source: next.source, section: next.section};
     if (lessonChanged || phaseChanged) {
-      // Prompt visibility is session-local; every lesson or phase starts open.
+      // Reset prompt visibility and close the scaffold when the lesson or phase changes.
       revealed.clear();
-      for (const id of availableCards()) if (id !== 'goal') revealed.add(id);
+      const overviewScaffold = context.id === clareSavingsLesson && context.section === 'summary';
+      for (const id of availableCards()) {
+        if (id !== 'goal' && !(overviewScaffold && id === 'understanding')) revealed.add(id);
+      }
+      framing?.querySelectorAll('.nexus-inequality-structure[open]').forEach(tab => tab.open = false);
     }
     mountActions(document.querySelector('#overview-heading-controls .heading-controls-panel'));
     syncMenus();
@@ -177,7 +192,11 @@
   }
 
   function availableCards() {
-    return framingByLesson?.[context?.id] ? phaseCards[context.section] || [] : [];
+    if (!framingByLesson?.[context?.id]) return [];
+    if (context.id === clareSavingsLesson && context.section === 'summary') {
+      return [...phaseCards.summary, 'understanding'];
+    }
+    return phaseCards[context.section] || [];
   }
 
   function mountRevealControls(rail, materialsMenu) {
@@ -271,7 +290,17 @@
       } else {
         const explanation = document.createElement('p');
         explanation.textContent = cards.understanding;
-        takeaway.replaceChildren(explanation);
+        if (context.id === clareSavingsLesson) {
+          const rule = document.createElement('details');
+          rule.className = 'nexus-inequality-structure';
+          const label = document.createElement('summary');
+          label.textContent = 'Multiplying by a Negative';
+          rule.append(label, explanation);
+          takeaway.replaceChildren(rule);
+          takeaway.insertAdjacentHTML('beforeend', clareSavingsScaffold);
+        } else {
+          takeaway.replaceChildren(explanation);
+        }
       }
       displayedFraming = cards;
     }
@@ -456,7 +485,6 @@
     function open() {
       build();
       panel.hidden = false;
-      panel.querySelector('[data-illustrated-title]').textContent = labels[mode] + ' · ' + lesson.title;
       setLayout('column', false);
       window.raiseClassroomPopout?.(panel);
       showVisual(mode);
@@ -637,7 +665,7 @@
       panel.classList.add('prominent-popout','nexus-illustrated-visual');
       panel.hidden = true;
       panel.setAttribute('aria-label',labels[mode] + ' · ' + lesson.title);
-      panel.innerHTML = '<header><strong data-illustrated-title></strong><div class="visual-tabs" role="group" aria-label="Visual mode"></div></header>'
+      panel.innerHTML = '<header><div class="visual-tabs" role="group" aria-label="Visual mode"></div></header>'
         + '<div class="illustrated-ink-toolbar" role="group" aria-label="Visual annotation and zoom"></div>'
         + '<div class="illustrated-stage"><p class="illustrated-status" role="status"></p><div class="illustrated-surface" hidden><canvas aria-label="Lesson visual ink"></canvas></div><div class="illustrated-details"></div></div>';
       const header = panel.querySelector('header');
